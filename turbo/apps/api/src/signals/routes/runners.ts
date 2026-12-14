@@ -49,7 +49,7 @@ import {
 } from "../services/connector-runner-firewall-catalog.service";
 import { resolveConnectorRuntimeTargets$ } from "../services/connector-runtime-sync.service";
 import {
-  claimRunnerSubscriptionUsage$,
+  getRunnerSubscriptionUsageStatus$,
   publishRunnerSubscriptionUsage$,
 } from "../services/runner-subscription-usage.service";
 
@@ -506,30 +506,23 @@ const declareSteeredInputInner$ = command(
   },
 );
 
-const subscriptionUsageClaimBody$ = bodyResultOf(
-  runnersSubscriptionUsageContract.claim,
-);
 const subscriptionUsagePublishBody$ = bodyResultOf(
   runnersSubscriptionUsageContract.publish,
 );
 
-const subscriptionUsageClaimInner$ = command(
+const subscriptionUsageStatusInner$ = command(
   async ({ get, set }, signal: AbortSignal) => {
     if (!isOfficialRunnerAuthorization(get(authorization$))) {
       return unauthorizedAuthenticationRequired;
     }
 
-    const body = await get(subscriptionUsageClaimBody$);
-    signal.throwIfAborted();
-    if (!body.ok) {
-      return body.response;
-    }
-
-    const { runId } = get(pathParamsOf(runnersSubscriptionUsageContract.claim));
+    const { runId } = get(
+      pathParamsOf(runnersSubscriptionUsageContract.status),
+    );
     set(writeDb$);
     const result = await set(
-      claimRunnerSubscriptionUsage$,
-      { runId, body: body.data },
+      getRunnerSubscriptionUsageStatus$,
+      { runId },
       signal,
     );
     signal.throwIfAborted();
@@ -595,8 +588,8 @@ export const runnersRoutes: readonly RouteEntry[] = [
     handler: runnerRealtimeTokenInner$,
   },
   {
-    route: runnersSubscriptionUsageContract.claim,
-    handler: subscriptionUsageClaimInner$,
+    route: runnersSubscriptionUsageContract.status,
+    handler: subscriptionUsageStatusInner$,
   },
   {
     route: runnersSubscriptionUsageContract.publish,
