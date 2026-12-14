@@ -493,12 +493,13 @@ function createPersonalSubscriptionRecoveryComputed(
   >,
   failureAccounts$: Computed<Promise<readonly ModelProviderResponse[]>>,
 ): Computed<Promise<PersonalSubscriptionRecovery>> {
-  // Memoize targeted detail refreshes per (failure event, account) inside this
-  // thread's recovery closure so revision bumps never loop GET /subscriptions/:id.
-  const refreshPromiseByKey = new Map<
-    string,
-    Promise<PersonalSubscriptionRecovery>
-  >();
+  // Memoize targeted detail refreshes for the active (failure event, account)
+  // inside this thread's recovery closure so revision bumps never loop
+  // GET /subscriptions/:id.
+  let cachedRefresh: {
+    readonly key: string;
+    readonly promise: Promise<PersonalSubscriptionRecovery>;
+  } | null = null;
 
   return computed(async (get): Promise<PersonalSubscriptionRecovery> => {
     const none = { personalSubscription: null, provider: undefined } as const;
@@ -528,9 +529,8 @@ function createPersonalSubscriptionRecoveryComputed(
     }
 
     const refreshKey = `${classified.sourceEventId}:${provider.id}`;
-    const existingRefresh = refreshPromiseByKey.get(refreshKey);
-    if (existingRefresh) {
-      return await existingRefresh;
+    if (cachedRefresh?.key === refreshKey) {
+      return await cachedRefresh.promise;
     }
 
     const client = get(apiClient$)(personalSubscriptionsContract);
@@ -544,7 +544,7 @@ function createPersonalSubscriptionRecoveryComputed(
       }
       return { personalSubscription: "connected", provider: response.body };
     })();
-    refreshPromiseByKey.set(refreshKey, promise);
+    cachedRefresh = { key: refreshKey, promise };
     return await promise;
   });
 }
