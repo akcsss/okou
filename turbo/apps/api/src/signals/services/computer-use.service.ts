@@ -9,6 +9,7 @@ import {
   NODE_WEBRTC_CAPABILITY,
   NODE_MANAGED_RTC_CAPABILITY,
   NODE_TERMINAL_CAPABILITY,
+  NODE_SCREEN_CAPABILITY,
 } from "@okouai/api-contracts/contracts/node-tunnel";
 import type { RemoteService } from "@okouai/api-contracts/validators/remote-device-approval";
 import {
@@ -442,7 +443,6 @@ interface StartComputerUseHostParams extends ComputerUseSessionIdentity {
   readonly osVersion: string;
   readonly supportedCapabilities: readonly string[];
   readonly permissions: ComputerUseHostRow["permissions"];
-  readonly localPort?: number | null;
 }
 
 export const startComputerUseHost$ = command(
@@ -497,7 +497,6 @@ export const startComputerUseHost$ = command(
           livenessMode,
           status: "online",
           lastSeenAt: now,
-          localPort: params.localPort ?? null,
           createdAt: now,
           updatedAt: now,
         })
@@ -523,7 +522,6 @@ export const startComputerUseHost$ = command(
             livenessMode,
             status: "online",
             lastSeenAt: now,
-            localPort: params.localPort ?? null,
             updatedAt: now,
           },
         })
@@ -725,7 +723,6 @@ export const startNodeComputerUseHost$ = command(
       readonly osVersion: string;
       readonly supportedCapabilities: readonly string[];
       readonly permissions: ComputerUseHostRow["permissions"];
-      readonly localPort?: number | null;
     },
     signal: AbortSignal,
   ): Promise<
@@ -913,7 +910,6 @@ function hostTransport(host: ComputerUseHostRow, delegatedOwner = false) {
         delegatedOwner ||
         host.supportedCapabilities.includes(NODE_MANAGED_RTC_CAPABILITY)) &&
       host.supportedCapabilities.includes(NODE_WEBRTC_CAPABILITY),
-    localPort: managed ? null : host.localPort,
   };
 }
 
@@ -994,7 +990,6 @@ export const resolveGrantedNodeAccess$ = command(
         readonly ownerId: string;
         readonly managed: boolean;
         readonly webRtc: boolean;
-        readonly localPort: number | null;
         readonly maxTtlSeconds?: number;
         readonly accessDeadline?: number;
       }
@@ -1112,8 +1107,8 @@ export const resolveBrowserNodeAccess$ = command(
         readonly ownerId: string;
         readonly managed: boolean;
         readonly ownerSession: boolean;
+        readonly nativeDesktop: boolean;
         readonly webRtc: boolean;
-        readonly localPort: number | null;
       }
     | { readonly status: "not_found" }
     | { readonly status: "host_offline" }
@@ -1182,6 +1177,9 @@ export const resolveBrowserNodeAccess$ = command(
       connectionGeneration: host.connectionGeneration,
       ...transport,
       ownerSession,
+      nativeDesktop:
+        host.userId === params.userId &&
+        host.supportedCapabilities.includes(NODE_SCREEN_CAPABILITY),
     };
   },
 );
@@ -1224,7 +1222,6 @@ export const heartbeatComputerUseHost$ = command(
       readonly osVersion: string;
       readonly supportedCapabilities: readonly string[];
       readonly permissions: ComputerUseHostRow["permissions"];
-      readonly localPort?: number | null;
     },
     signal: AbortSignal,
   ): Promise<HeartbeatComputerUseHostResult> => {
@@ -1244,15 +1241,12 @@ export const heartbeatComputerUseHost$ = command(
     }
 
     const now = nowDate();
-    const nextLocalPort =
-      params.localPort !== undefined ? params.localPort : host.localPort;
     const stateChanged =
       (!host.nameCustomized && host.displayName !== displayName) ||
       host.appVersion !== appVersion ||
       host.osVersion !== osVersion ||
       !sameStringArray(host.supportedCapabilities, supportedCapabilities) ||
-      !samePermissions(host.permissions, params.permissions) ||
-      host.localPort !== nextLocalPort;
+      !samePermissions(host.permissions, params.permissions);
     if (!stateChanged && computerUseHostLivenessIsFresh(host, now)) {
       return { status: "ok", hostId: host.id, hasPendingCommands: false };
     }
@@ -1265,7 +1259,6 @@ export const heartbeatComputerUseHost$ = command(
         osVersion,
         supportedCapabilities,
         permissions: params.permissions,
-        localPort: nextLocalPort,
         status: "online",
         lastSeenAt: now,
         updatedAt: now,
@@ -1305,7 +1298,6 @@ export const stopComputerUseHost$ = command(
       .update(computerUseHosts)
       .set({
         status: "offline",
-        localPort: null,
         localToken: null,
         connectionGeneration: sql`${computerUseHosts.connectionGeneration} + 1`,
         updatedAt: now,

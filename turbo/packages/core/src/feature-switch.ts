@@ -84,6 +84,12 @@ const FEATURE_SWITCHES: Record<FeatureSwitchKey, FeatureSwitch> = {
     enabled: false,
     enabledOrgIdHashes: STAFF_ORG_ID_HASHES,
   },
+  [FeatureSwitchKey.NativeDesktop]: {
+    maintainer: "ethan@okou.ai",
+    description:
+      "Stream your own computer’s desktop directly when enabled on the host.",
+    enabled: true,
+  },
   [FeatureSwitchKey.WebTerminal]: {
     maintainer: "ethan@okou.ai",
     description:
@@ -94,7 +100,7 @@ const FEATURE_SWITCHES: Record<FeatureSwitchKey, FeatureSwitch> = {
   [FeatureSwitchKey.RunEstimate]: {
     maintainer: "bingjie@okou.ai",
     description:
-      "Show an estimated duration, and estimated credits for free plans, while an Okou Auto artifact task runs.",
+      "Show estimated time and credits while an Okou Auto artifact task runs.",
     enabled: false,
     enabledOrgIdHashes: STAFF_ORG_ID_HASHES,
   },
@@ -165,6 +171,13 @@ const FEATURE_SWITCHES: Record<FeatureSwitchKey, FeatureSwitch> = {
     maintainer: "bingjie@okou.ai",
     description:
       "Render static HTML, CSS, and SVG blocks in Markdown reports and preserve them in PDF exports.",
+    enabled: false,
+    enabledOrgIdHashes: STAFF_ORG_ID_HASHES,
+  },
+  [FeatureSwitchKey.WorkflowRecap]: {
+    maintainer: "bingjie@okou.ai",
+    description:
+      "Show workflow recap cards instead of Mermaid diagrams in chat and enable the workflow Visualization tab.",
     enabled: false,
     enabledOrgIdHashes: STAFF_ORG_ID_HASHES,
   },

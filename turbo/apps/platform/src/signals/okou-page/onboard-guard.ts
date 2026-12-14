@@ -11,7 +11,6 @@ import {
 } from "../onboarding/onboarding-sources-first-state.ts";
 
 const ONBOARDING_GUARDED_PATHS = [
-  ROUTES.activityInspect,
   ROUTES.artifacts,
   ROUTES.audit,
   ROUTES.browser,
@@ -38,6 +37,7 @@ const ONBOARDING_GUARDED_PATHS = [
   ROUTES.workflowDetailAutomations,
   ROUTES.workflowDetailInfo,
   ROUTES.workflowDetailInstructions,
+  ROUTES.workflowDetailVisualization,
   ROUTES.workflows,
   ROUTES.works,
   "/firewall-allow/:id",

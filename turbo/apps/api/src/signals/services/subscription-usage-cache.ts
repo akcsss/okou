@@ -9,6 +9,7 @@ import { number, object, string } from "zod";
 
 import { accountResponse } from "./model-provider-account.service";
 import type {
+  SubscriptionModelUsageWindowMetadata,
   SubscriptionUsageMetadata,
   SubscriptionUsageWindowMetadata,
 } from "./model-provider-subscription-usage.types";
@@ -22,6 +23,9 @@ type AccountRow = typeof modelProviderAccounts.$inferSelect;
 type UsageWindow = NonNullable<
   NonNullable<ModelProviderResponse["subscriptionUsage"]>["fiveHour"]
 >;
+type ModelUsageWindow = NonNullable<
+  NonNullable<ModelProviderResponse["subscriptionUsage"]>["modelWindows"]
+>[number];
 
 const PLAN_TYPE_MAX_LENGTH = 32;
 const SUBSCRIPTION_RESET_PERIOD_MAX_LENGTH = 64;
@@ -69,10 +73,10 @@ function windowExpired(
   return Boolean(window?.resetAt && Date.parse(window.resetAt) <= nowMs);
 }
 
-function liveWindow(
-  window: UsageWindow | null | undefined,
+function liveWindow<T extends UsageWindow>(
+  window: T | null | undefined,
   nowMs: number,
-): UsageWindow | null {
+): T | null {
   if (!window || windowExpired(window, nowMs)) {
     return null;
   }
@@ -97,6 +101,27 @@ function serializeWindow(
   };
 }
 
+function serializeModelWindows(
+  windows: readonly SubscriptionModelUsageWindowMetadata[] | undefined,
+  nowMs: number,
+): ModelUsageWindow[] {
+  if (!windows?.length) {
+    return [];
+  }
+  const serialized: ModelUsageWindow[] = [];
+  for (const window of windows) {
+    const base = serializeWindow(window, nowMs);
+    if (base) {
+      serialized.push({
+        key: window.key,
+        label: window.label,
+        ...base,
+      });
+    }
+  }
+  return serialized;
+}
+
 export function storedSubscription(account: AccountRow) {
   const snapshot = account.subscriptionUsageCache
     ? storedSubscriptionUsageCacheSchema.safeParse(
@@ -119,10 +144,21 @@ function freshQuota(stored: StoredSubscription, nowMs: number): boolean {
   }
   const fiveHour = snapshot?.subscriptionUsage?.fiveHour;
   const weekly = snapshot?.subscriptionUsage?.weekly;
-  if (!hasPercentage(fiveHour) && !hasPercentage(weekly)) {
+  const modelWindows = snapshot?.subscriptionUsage?.modelWindows ?? [];
+  if (
+    !hasPercentage(fiveHour) &&
+    !hasPercentage(weekly) &&
+    !modelWindows.some(hasPercentage)
+  ) {
     return false;
   }
-  return !windowExpired(fiveHour, nowMs) && !windowExpired(weekly, nowMs);
+  return (
+    !windowExpired(fiveHour, nowMs) &&
+    !windowExpired(weekly, nowMs) &&
+    !modelWindows.some((window) => {
+      return windowExpired(window, nowMs);
+    })
+  );
 }
 
 export function usageAuthRetryAfterMs(nowMs: number): number {
@@ -138,6 +174,26 @@ function liveWindowResetMs(
   }
   const resetMs = Date.parse(window.resetAt);
   return Number.isFinite(resetMs) && resetMs > nowMs ? resetMs : undefined;
+}
+
+function earliestLiveResetMs(
+  usage: NonNullable<StoredSnapshot>["subscriptionUsage"],
+  nowMs: number,
+  upperBoundMs: number,
+): number {
+  let nextCheckAtMs = upperBoundMs;
+  const windows = [
+    usage?.fiveHour,
+    usage?.weekly,
+    ...(usage?.modelWindows ?? []),
+  ];
+  for (const window of windows) {
+    const resetMs = liveWindowResetMs(window, nowMs);
+    if (resetMs !== undefined && resetMs < nextCheckAtMs) {
+      nextCheckAtMs = resetMs;
+    }
+  }
+  return nextCheckAtMs;
 }
 
 /**
@@ -160,22 +216,11 @@ export function nextSubscriptionUsageCheckAtMs(
     return retryAfterMs;
   }
   if (freshQuota(stored, nowMs) && stored.cachedAtMs !== undefined) {
-    let nextCheckAtMs = stored.cachedAtMs + SUBSCRIPTION_USAGE_CACHE_TTL_MS;
-    const fiveHourResetMs = liveWindowResetMs(
-      stored.snapshot?.subscriptionUsage?.fiveHour,
+    return earliestLiveResetMs(
+      stored.snapshot?.subscriptionUsage,
       nowMs,
+      stored.cachedAtMs + SUBSCRIPTION_USAGE_CACHE_TTL_MS,
     );
-    if (fiveHourResetMs !== undefined && fiveHourResetMs < nextCheckAtMs) {
-      nextCheckAtMs = fiveHourResetMs;
-    }
-    const weeklyResetMs = liveWindowResetMs(
-      stored.snapshot?.subscriptionUsage?.weekly,
-      nowMs,
-    );
-    if (weeklyResetMs !== undefined && weeklyResetMs < nextCheckAtMs) {
-      nextCheckAtMs = weeklyResetMs;
-    }
-    return nextCheckAtMs;
   }
   return nowMs;
 }
@@ -287,10 +332,10 @@ function subscriptionCreditsField(
   return providerType === "codex-oauth-token" ? (credits ?? null) : undefined;
 }
 
-function carryExhaustedWindow(
-  prior: UsageWindow | null | undefined,
+function carryExhaustedWindow<T extends UsageWindow>(
+  prior: T | null | undefined,
   nowMs: number,
-): UsageWindow | null {
+): T | null {
   if (
     prior &&
     prior.remainingPercent === 0 &&
@@ -311,6 +356,43 @@ function resolveWindow(
     return observed;
   }
   return carryExhaustedWindow(prior, nowMs) ?? observed;
+}
+
+function resolveModelWindows(
+  observed: readonly ModelUsageWindow[],
+  prior: readonly ModelUsageWindow[] | undefined,
+  nowMs: number,
+): ModelUsageWindow[] {
+  const priorByKey = new Map(
+    (prior ?? []).map((window) => {
+      return [window.key, window] as const;
+    }),
+  );
+  const resolved: ModelUsageWindow[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const window of observed) {
+    seenKeys.add(window.key);
+    if (hasPercentage(window)) {
+      resolved.push(window);
+      continue;
+    }
+    resolved.push(
+      carryExhaustedWindow(priorByKey.get(window.key), nowMs) ?? window,
+    );
+  }
+
+  for (const priorWindow of prior ?? []) {
+    if (seenKeys.has(priorWindow.key)) {
+      continue;
+    }
+    const carried = carryExhaustedWindow(priorWindow, nowMs);
+    if (carried) {
+      resolved.push(carried);
+    }
+  }
+
+  return resolved;
 }
 
 export interface ObservedSubscription {
@@ -466,6 +548,7 @@ interface CacheUpdateContext {
   readonly observed: ObservedSubscription;
   readonly obsFiveHour: UsageWindow | null;
   readonly obsWeekly: UsageWindow | null;
+  readonly obsModelWindows: readonly ModelUsageWindow[];
   readonly planType: string | undefined;
   readonly nowMs: number;
 }
@@ -474,6 +557,7 @@ function displayOnlyQuotaUpdate(
   ctx: CacheUpdateContext,
   fiveHour: UsageWindow | null,
   weekly: UsageWindow | null,
+  modelWindows: ModelUsageWindow[],
 ) {
   const { account, prior, observed } = ctx;
   // HTTP 200 corroborated on exact bound credentials without a verified body:
@@ -488,7 +572,11 @@ function displayOnlyQuotaUpdate(
   const subscriptionUsageCache: ModelProviderSubscriptionUsageCache = {
     ...prior,
     metadataObservedAtMs: priorMetadataObservedAtMs,
-    subscriptionUsage: { fiveHour, weekly },
+    subscriptionUsage: {
+      fiveHour,
+      weekly,
+      ...(modelWindows.length > 0 ? { modelWindows } : {}),
+    },
     usageRetryAfterMs: undefined,
     lastAttemptId: ctx.readId,
   };
@@ -567,8 +655,13 @@ function measuredQuotaUpdate(ctx: CacheUpdateContext) {
     prior?.subscriptionUsage?.weekly,
     nowMs,
   );
+  const modelWindows = resolveModelWindows(
+    ctx.obsModelWindows,
+    prior?.subscriptionUsage?.modelWindows,
+    nowMs,
+  );
   if (observed.displayOnly) {
-    return displayOnlyQuotaUpdate(ctx, fiveHour, weekly);
+    return displayOnlyQuotaUpdate(ctx, fiveHour, weekly, modelWindows);
   }
 
   const reset =
@@ -581,7 +674,11 @@ function measuredQuotaUpdate(ctx: CacheUpdateContext) {
     ...(credits.priorMetadataObservedAtMs !== undefined
       ? { metadataObservedAtMs: credits.priorMetadataObservedAtMs }
       : {}),
-    subscriptionUsage: { fiveHour, weekly },
+    subscriptionUsage: {
+      fiveHour,
+      weekly,
+      ...(modelWindows.length > 0 ? { modelWindows } : {}),
+    },
     subscriptionCredits: credits.subscriptionCredits,
     subscriptionResetCredits: credits.subscriptionResetCredits,
     subscriptionResetCreditsNextExpiresAt:
@@ -677,6 +774,10 @@ export function subscriptionCacheUpdate(args: {
     observed.usage?.weekly,
     observed.startedAtMs,
   );
+  const obsModelWindows = serializeModelWindows(
+    observed.usage?.modelWindows,
+    observed.startedAtMs,
+  );
   const planType = boundedText(
     observed.snapshot.planType,
     PLAN_TYPE_MAX_LENGTH,
@@ -688,10 +789,15 @@ export function subscriptionCacheUpdate(args: {
     observed,
     obsFiveHour,
     obsWeekly,
+    obsModelWindows,
     planType,
     nowMs,
   };
-  if (hasPercentage(obsFiveHour) || hasPercentage(obsWeekly)) {
+  if (
+    hasPercentage(obsFiveHour) ||
+    hasPercentage(obsWeekly) ||
+    obsModelWindows.some(hasPercentage)
+  ) {
     return measuredQuotaUpdate(ctx);
   }
   // Non-quota metadata (e.g. Codex credits-only, Claude plan-only, or
@@ -699,12 +805,12 @@ export function subscriptionCacheUpdate(args: {
   return metadataOnlyUpdate(ctx);
 }
 
-function visibleUsageWindow(
-  window: UsageWindow | null | undefined,
+function visibleUsageWindow<T extends UsageWindow>(
+  window: T | null | undefined,
   quotaFresh: boolean,
   ttlFresh: boolean,
   nowMs: number,
-): UsageWindow | null {
+): T | null {
   const live = liveWindow(window, nowMs);
   if (!live) {
     return null;
@@ -795,7 +901,17 @@ export function subscriptionResponse(
     ttlFresh,
     nowMs,
   );
-  const hasVisibleUsage = hasPercentage(fiveHour) || hasPercentage(weekly);
+  const modelWindows = (snapshot?.subscriptionUsage?.modelWindows ?? [])
+    .map((window) => {
+      return visibleUsageWindow(window, quotaFresh, ttlFresh, nowMs);
+    })
+    .filter((window): window is ModelUsageWindow => {
+      return window !== null;
+    });
+  const hasVisibleUsage =
+    hasPercentage(fiveHour) ||
+    hasPercentage(weekly) ||
+    modelWindows.some(hasPercentage);
 
   return {
     ...provider,
@@ -806,7 +922,13 @@ export function subscriptionResponse(
       snapshot?.subscriptionUsage?.fiveHour,
       snapshot?.subscriptionUsage?.weekly,
     ),
-    subscriptionUsage: hasVisibleUsage ? { fiveHour, weekly } : null,
+    subscriptionUsage: hasVisibleUsage
+      ? {
+          fiveHour,
+          weekly,
+          ...(modelWindows.length > 0 ? { modelWindows } : {}),
+        }
+      : null,
     subscriptionUsageCachedAt:
       hasVisibleUsage && cachedAtMs !== undefined
         ? new Date(cachedAtMs).toISOString()

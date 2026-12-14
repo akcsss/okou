@@ -3,88 +3,10 @@
     "close": "Schließen"
   },
   "activity": {
-    "codex": {
-      "codexError": "Codex-Fehler",
-      "commandStatus": "Befehl {{status}}",
-      "contextCompaction": "Kontext komprimiert",
-      "error": "Fehler: {{error}}",
-      "fileChangeKind": "ändern",
-      "fileOperationCompleted": "Dateivorgang abgeschlossen",
-      "fileOperationStatus": "Dateivorgang {{status}}",
-      "fileReadCompleted": "Das Lesen der Datei ist abgeschlossen",
-      "fileReadStatus": "Datei gelesen {{status}}",
-      "filesChanged": "[Dateien] Geänderte Dateien:",
-      "genericEvent": "Codex {{eventType}}",
-      "genericItem": "Codex {{label}} ({{details}}){{suffix}}",
-      "idDetail": "ID: {{id}}",
-      "item": "Element",
-      "moreChanges_one": "- ... +{{count}} weitere Änderung",
-      "moreChanges_other": "- ... +{{count}} weitere Änderungen",
-      "moreSteps_one": "- ... +{{count}} weiterer Schritt",
-      "moreSteps_other": "- ... +{{count}} weitere Schritte",
-      "planPrefix": "[planen]",
-      "planStatus": {
-        "completed": "vollendet",
-        "inProgress": "im Gange",
-        "pending": "ausstehend",
-        "step": "Schritt"
-      },
-      "status": "Status: {{status}}",
-      "statusDetail": "status: {{status}}",
-      "subAgentActivity": {
-        "completed": "Subagent abgeschlossen",
-        "interacted": "Mit Subagent interagiert",
-        "interrupted": "Subagent unterbrochen",
-        "started": "Subagent gestartet"
-      },
-      "turnFailed": "Der Zug ist fehlgeschlagen",
-      "turnStatus": "Wende {{status}}",
-      "warning": "[Warnung] {{message}}",
-      "warningFallback": "Codex-Warnung"
-    },
     "context": {
-      "access": "Zugriff",
-      "cleanupPaths": "Bereinigungspfade",
-      "environmentMapping": "Umgebungskartierung",
-      "featureFlags": "Feature-Flags",
-      "filterSkills": "Skills nach Name oder Pfad filtern",
-      "firewalls": "Firewalls",
-      "mountKind": {
-        "instructions": "Anweisungen",
-        "memory": "Speicher",
-        "skill": "Skill",
-        "template": "Vorlage"
-      },
-      "mountOutcome": {
-        "applied": "Angewendet",
-        "empty": "Leer",
-        "failed": "Fehlgeschlagen",
-        "reused": "Wiederverwendet",
-        "skipped": "Übersprungen"
-      },
-      "mountPath": "Mount-Pfad",
-      "name": "Name",
-      "networkPolicies": "Netzwerkrichtlinien",
-      "noMatchingSkills": "Keine passenden Skills",
-      "none": "Keiner",
-      "prompt": "Prompt",
-      "readOnly": "Schreibgeschützt",
-      "readWrite": "Lesen/Schreiben",
-      "runId": "Ausführungs-ID",
-      "secrets": "Secrets",
-      "session": "Sitzung",
-      "skillsCount": "Skills ({{total}})",
-      "status": "Status",
-      "storageMounts": "Speichereinbindungen",
-      "storageName": "Speichername",
-      "systemPrompt": "Systemaufforderung",
-      "type": "Typ",
-      "value": "Wert",
-      "variables": "Variablen",
-      "version": "Version"
+      "access": "Zugriff"
     },
     "detail": {
-      "activity": "Aktivität",
       "errorGuidance": {
         "concurrentRunLimitReached": {
           "guidance": "Warten Sie, bis Ihre aktuelle Ausführung abgeschlossen ist, bevor Sie eine neue starten.",
@@ -97,220 +19,15 @@
           "guidance": "Der Modellanbieter ist vorübergehend nicht erreichbar.",
           "title": "Anbieter vorübergehend nicht erreichbar"
         }
-      },
-      "fields": {
-        "duration": "Dauer",
-        "model": "Modell",
-        "source": "Quelle",
-        "status": "Status",
-        "time": "Zeit"
-      },
-      "modelProvidedBy": "{{model}} bereitgestellt von {{provider}}",
-      "steps": {
-        "matched": "({{matched}}/{{total}} stimmt überein)",
-        "noEvents": "Keine Veranstaltungen verfügbar",
-        "search": "Suchschritte",
-        "systemPrompt": "Systemaufforderung",
-        "title": "Schritte",
-        "total": "{{total}} insgesamt",
-        "userPrompt": "Prompt"
-      },
-      "tabs": {
-        "context": "Kontext",
-        "network": "Netzwerk",
-        "steps": "Schritte"
       }
     },
     "events": {
-      "agents_one": "Agent",
-      "agents_other": "Agenten",
-      "allTasksCompleted": "Alle Aufgaben erledigt",
-      "argsLabel": "Argumente:",
-      "calls_one": "{{formattedCount}} Aufruf",
-      "calls_other": "{{formattedCount}} Aufrufe",
-      "commands_one": "Befehl",
-      "commands_other": "Befehle",
-      "duration": "Dauer: {{duration}}",
-      "emptyOutput": "(leere Ausgabe)",
-      "files_one": "{{formattedCount}} Datei",
-      "files_other": "{{formattedCount}} Dateien",
-      "initialize": "Initialisieren",
-      "inputTokens": "Eingabe: {{formattedCount}}",
-      "models_one": "{{formattedCount}} Modell",
-      "models_other": "{{formattedCount}} Modelle",
-      "moreItems_one": "... {{count}} weiteres Element",
-      "moreItems_other": "... {{count}} weitere Elemente",
-      "nameLabel": "Name:",
-      "outputTokens": "Ausgabe: {{formattedCount}}",
-      "remainingLines_one": "+{{formattedCount}} Zeile",
-      "remainingLines_other": "+{{formattedCount}} Zeilen",
-      "searches_one": "{{formattedCount}} Suche",
-      "searches_other": "{{formattedCount}} Suchen",
       "steps_one": "{{formattedCount}} Schritt",
-      "steps_other": "{{formattedCount}} Schritte",
-      "summary": "Zusammenfassung",
-      "task": "Aufgabe",
-      "thinking": "Denkt nach",
-      "todo": "Todo",
-      "toolFailed": "{{toolName}} ist fehlgeschlagen",
-      "tools_one": "Tool",
-      "tools_other": "Tools",
-      "truncated": "gekürzt",
-      "turns_one": "{{formattedCount}} Runde",
-      "turns_other": "{{formattedCount}} Runden",
-      "unknownTool": "Unbekanntes Tool"
-    },
-    "inspect": {
-      "contextUnavailable": {
-        "description": "Der Ausführungskontext ist in diesem importierten Protokoll nicht verfügbar.",
-        "title": "Kontext nicht verfügbar"
-      },
-      "documentTitle": "Protokoll prüfen",
-      "errors": {
-        "invalid": "Ungültige JSON-Datei. Laden Sie eine exportierte JSON-Aktivitätsprotokolldatei hoch.",
-        "oversized": "Die JSON-Datei ist zu groß. Laden Sie eine exportierte Aktivitätsprotokoll-JSON-Datei mit einer Größe von weniger als 25 MB hoch."
-      },
-      "fallbackName": "Importiertes Protokoll",
-      "inspect": "Überprüfen",
-      "networkUnavailable": {
-        "description": "Netzwerkprotokolle sind in diesem importierten Protokoll nicht verfügbar.",
-        "title": "Netzwerkprotokolle nicht verfügbar"
-      },
-      "noLog": {
-        "description": "Laden Sie eine JSON-Aktivitätsprotokolldatei hoch, um sie zu überprüfen.",
-        "title": "Kein Protokoll geladen",
-        "upload": "Laden Sie JSON hoch"
-      }
-    },
-    "network": {
-      "actions": {
-        "block": "BLOCK"
-      },
-      "browser": "Browser",
-      "capture": {
-        "binaryData": "[Binärdaten, {{size}} base64-kodiert]",
-        "complete": "vollständig",
-        "headersWithCount": "{{title}} ({{formattedCount}})",
-        "requestBody": "Anfrage-Body",
-        "requestHeaders": "Anfrage-Header",
-        "responseBody": "Antwort-Body",
-        "responseHeaders": "Antwort-Header",
-        "truncated": "gekürzt"
-      },
-      "details": {
-        "action": "Aktion",
-        "authCacheHit": "Cache-Treffer",
-        "authRefreshedConnectors": "Aktualisierte Integrationen",
-        "authRefreshedSecrets": "Aktualisierte Secrets",
-        "authResolvedSecrets": "Aufgelöste Secrets",
-        "authUrlRewrite": "URL-Umschreibung",
-        "baseUrl": "Basis-URL",
-        "billable": "Abrechnungsfähig",
-        "browserUserAgent": "Browser-User-Agent",
-        "connectorBaseUrl": "Integration-Basis-URL",
-        "connectorDiagnostic": "Integrationsdiagnose",
-        "connectorEnvNames": "Integration-Umgebungsnamen",
-        "connectorReason": "Verbindungsgrund",
-        "connectorRouteCandidates": "Kandidaten für die Verbindungsroute",
-        "connectorRouteReason": "Grund für Integration-Route",
-        "dnsEvent": "DNS-Ereignis",
-        "dnsQueryType": "DNS-Abfragetyp",
-        "dnsResult": "DNS-Ergebnis",
-        "dnsSerial": "DNS-Seriell",
-        "error": "Fehler",
-        "firewall": "Firewall",
-        "host": "Host",
-        "latency": "Latenz",
-        "method": "Verfahren",
-        "modelCatalogCacheBypassReason": "Grund für die Umgehung des Modellkatalog-Cache",
-        "modelCatalogCacheEntryAge": "Alter des Modellkatalog-Cache-Eintrags",
-        "modelCatalogCacheEvictionCount": "Anzahl der Modellkatalog-Cache-Bereinigungen",
-        "modelCatalogCacheStatus": "Cache-Status des Modellkatalogs",
-        "modelCatalogCacheValidationLatency": "Latenz der Modellkatalog-Cache-Validierung",
-        "modelCatalogPrefetchRole": "Modellkatalog-Prefetch-Rolle",
-        "modelCatalogUpstreamEncoding": "Upstream-Codierung des Modellkatalogs",
-        "openrouterAttempts": "OpenRouter Anbieterversuche",
-        "openrouterAttemptsIncomplete": "OpenRouter Unvollständige Versuche",
-        "openrouterGenerationId": "OpenRouter Generierungs-ID",
-        "openrouterModel": "OpenRouter Modell",
-        "openrouterProvider": "OpenRouter Anbieter",
-        "params": "Parameter",
-        "permission": "Erlaubnis",
-        "permissionError": "Berechtigungsfehler",
-        "port": "Hafen",
-        "requestSize": "Anfragegröße",
-        "responseSize": "Antwortgröße",
-        "ruleMatch": "Regelübereinstimmung",
-        "status": "Status",
-        "timestamp": "Zeitstempel",
-        "type": "Typ",
-        "upstreamBindingClientBindingCount": "Anzahl der Upstream-Client-Bindungen",
-        "upstreamBindingClientBindingEndpointMatch": "Upstream-Client-Bindungs-Endpunkt-Übereinstimmung",
-        "upstreamBindingClientBindingHosts": "Upstream-Client-Bindungshosts",
-        "upstreamBindingClientBindingMatch": "Upstream-Client-Bindungsübereinstimmung",
-        "upstreamBindingClientId": "Upstream-Bindungs-Client-ID",
-        "upstreamBindingClientSockname": "Sockenname des Upstream-Bindungsclients",
-        "upstreamBindingDirectBindingHost": "Upstream-Direct-Binding-Host",
-        "upstreamBindingDirectBindingKinds": "Upstream-Direktbindungsarten",
-        "upstreamBindingDirectBindingPort": "Upstream-Direktbindungsport",
-        "upstreamBindingDirectBindingPresent": "Upstream-Direktbindung vorhanden",
-        "upstreamBindingReason": "Upstream-Bindungsgrund",
-        "upstreamBindingRequestHost": "Upstream-Bindungsanforderungshost",
-        "upstreamBindingRequestPort": "Upstream-Bindungsanforderungsport",
-        "upstreamBindingServerAddress": "Adresse des Upstream-Bindungsservers",
-        "upstreamBindingServerConnected": "Upstream-Bindungsserver verbunden",
-        "upstreamBindingServerId": "Upstream-Bindungsserver-ID",
-        "upstreamBindingServerPeername": "Peername des Upstream-Bindungsservers",
-        "upstreamBindingServerSockname": "Sockenname des Upstream-Bindungsservers",
-        "upstreamBindingTrustedHost": "Vertrauenswürdiger Host mit Upstream-Bindung",
-        "url": "URL"
-      },
-      "filter": {
-        "allTypes": "Alle Arten",
-        "selectedTypes_one": "{{formattedCount}} Typ",
-        "selectedTypes_other": "{{formattedCount}} Typen",
-        "type": "Typfilter"
-      },
-      "headers": {
-        "latency": "Latenz",
-        "method": "Verfahren",
-        "permission": "Erlaubnis",
-        "status": "Status",
-        "time": "Zeit",
-        "type": "Typ",
-        "urlHost": "URL / Host"
-      },
-      "no": "Nein",
-      "noMatchingLogs": "Keine passenden Protokolle in den geladenen Ergebnissen",
-      "unknown": "unbekannt",
-      "yes": "Ja"
-    },
-    "sources": {
-      "agent": "Agent",
-      "agentphone": "iMessage",
-      "automationEvent": "Automatisierungsereignis",
-      "automationSchedule": "Automatisierungszeitplan",
-      "discord": "Discord",
-      "email": "E-Mail",
-      "feishu": "Feishu",
-      "github": "GitHub",
-      "lark": "Lark",
-      "slack": "Slack",
-      "teams": "Teams",
-      "telegram": "Telegram",
-      "test": "Test",
-      "web": "Web",
-      "webhook": "Webhook",
-      "wechat": "WeChat"
+      "steps_other": "{{formattedCount}} Schritte"
     },
     "statuses": {
-      "cancelled": "Abgesagt",
       "completed": "Erledigt",
-      "failed": "Fehlgeschlagen",
-      "pending": "Ausstehend",
-      "queued": "In der Warteschlange",
-      "running": "Läuft",
-      "timeout": "Time-out"
+      "running": "Läuft"
     }
   },
   "agentContext": {
@@ -372,13 +89,13 @@
       },
       "navigation": {
         "artifacts": "Artefakte",
-        "audit": "Audit",
         "connectors": "Integrationen",
         "settings": "Einstellungen",
         "workflows": "Workflows",
         "works": "Einsatzorte von {{assistantName}}"
       },
       "rail": {
+        "audit": "Audit",
         "workflows": "Workflows",
         "works": "Kanäle"
       },
@@ -880,7 +597,6 @@
       "eventId": "Ereignis-ID",
       "exitCode": "Exit-Code",
       "expiresAt": "Bis {{date}}",
-      "filterByRun": "Aktivität nach dieser Ausführung filtern",
       "occurredAt": "Zeitpunkt",
       "operation": "Vorgang",
       "permission": "Berechtigung",
@@ -915,21 +631,6 @@
       "conversation": "Unterhaltung {{id}}",
       "remoteDevice": "Remote-Gerät"
     },
-    "filters": {
-      "allActors": "Alle Akteure",
-      "allEvents": "Alle Ereignisse",
-      "allResources": "Alle Ressourcen",
-      "allResults": "Alle Ergebnisse",
-      "anyTime": "Beliebiger Zeitraum",
-      "clearRunFilter": "Ausführungsfilter entfernen",
-      "clearThreadFilter": "Unterhaltungsfilter entfernen",
-      "deletedResourceOption": "{{name}} (Gelöscht)",
-      "refresh": "Verlauf aktualisieren",
-      "runChip": "Ausführung {{id}}",
-      "showFilters": "Filter",
-      "threadChip": "Unterhaltung {{id}}",
-      "typeAriaLabel": "Audit-Typ"
-    },
     "inspectEventAriaLabel": "{{event}} auf {{resource}}",
     "outcomes": {
       "denied": "Abgelehnt",
@@ -937,7 +638,7 @@
       "success": "Erfolgreich"
     },
     "pagination": {
-      "loading": "Passende Aktivität wird geladen",
+      "loading": "Ereignisse werden geladen…",
       "next": "Weiter",
       "previous": "Zurück",
       "rows": "Zeilen",
@@ -950,31 +651,19 @@
       "deny": "ablehnen"
     },
     "states": {
-      "clearFilters": "Filter zurücksetzen",
-      "emptyDescription": "Ihre Aktivitäten für Konnektoren und Remote-Geräte erscheinen hier.",
+      "emptyDescription": "Hier erscheinen Kontoänderungen und Zugriffsberechtigungen für Konnektoren und Remotegeräte.",
       "emptyFooter": "Keine Ergebnisse",
-      "emptyTitle": "Noch keine Aktivität",
-      "errorDescription": "Versuchen Sie es erneut. Ihre Filter bleiben gespeichert.",
-      "errorFooter": "Aktivität nicht verfügbar",
-      "errorTitle": "Aktivität konnte nicht geladen werden",
-      "loadingFooter": "Aktivität wird geladen…",
-      "loadingHeader": "Ihre Aktivität",
-      "noResultsTitle": "Keine passende Aktivität",
+      "emptyTitle": "Noch keine Sicherheitsereignisse",
+      "errorDescription": "Versuche erneut, das Protokoll zu laden.",
+      "errorFooter": "Protokoll nicht verfügbar",
+      "errorTitle": "Sicherheitsauditprotokoll konnte nicht geladen werden",
+      "loadingFooter": "Ereignisse werden geladen…",
+      "noResultsTitle": "Keine passenden Ereignisse",
+      "showAll": "Alle Sicherheitsereignisse anzeigen",
       "tryAgain": "Erneut versuchen",
       "viewConnectors": "Konnektoren ansehen"
     },
-    "tabs": {
-      "all": "Alle Aktivitäten",
-      "connectors": "Konnektoren",
-      "remoteDevices": "Remote-Geräte"
-    },
-    "timeRanges": {
-      "any": "Beliebiger Zeitraum",
-      "last24Hours": "Letzte 24 Stunden",
-      "last30Days": "Letzte 30 Tage",
-      "last7Days": "Letzte 7 Tage"
-    },
-    "title": "Aktivitätsverlauf"
+    "title": "Sicherheitsauditprotokoll"
   },
   "auth": {
     "documentTitles": {
@@ -2037,8 +1726,10 @@
     },
     "documentTitle": "Chat",
     "elicitation": {
+      "cancelRequest": "Anfrage abbrechen",
       "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
       "decline": "Ablehnen",
+      "declineAnswer": "Antwort verweigern",
       "defaultTitle": "Eingabe erforderlich",
       "loadFailed": "Diese Anfrage konnte nicht geladen werden.",
       "openConversation": "Unterhaltung öffnen",
@@ -2392,6 +2083,7 @@
       "file": "[Datei: {{filename}}]",
       "pauseVoice": "Sprachnachricht pausieren",
       "playVoice": "Sprachnachricht abspielen",
+      "retrySend": "Nachricht erneut senden",
       "retryVoice": "Wiedergabe erneut versuchen",
       "template": "[Vorlage: {{title}}]",
       "voice": "Sprachnachricht"
@@ -2529,14 +2221,8 @@
       },
       "estimate": {
         "credits": "{{credits}} Credits",
-        "details": "Aufgabendetails",
         "duration": "Ca. {{duration}}",
-        "elapsed": "Verstrichene Zeit",
-        "minutes": "{{range}} min",
-        "takingLonger": "Das ist diesmal umfangreich, wir arbeiten sorgfältig daran. Bitte noch einen Moment Geduld.",
-        "title": "Aufwandsschätzung",
-        "totalCredits": "Geschätzte Credits",
-        "totalTime": "Geschätzte Gesamtdauer"
+        "minutes": "{{range}} min"
       },
       "expandWorkHistory": "Arbeitsverlauf ausklappen",
       "fastModelName": "{{model}} Fast",
@@ -5237,6 +4923,7 @@
     "idle": "Keine aktuellen Bildänderungen",
     "input": "Fernsteuerung",
     "latency": "Umlaufzeit",
+    "nativeUnavailable": "Bildschirmfreigabe fehlgeschlagen. Prüfe die Desktopsitzung und die Berechtigungen für die Fernsteuerung am Computer.",
     "offline": "Prüfe, ob das Gerät online ist.",
     "password": "Passwort",
     "popout": "In neuem Tab öffnen",
@@ -5245,14 +4932,14 @@
     "release": "Freigeben",
     "retry": "Erneut verbinden",
     "sent": "Gesendet",
+    "setupGuide": "VNC unter macOS oder Linux einrichten",
     "signInTo": "Bei {{name}} anmelden",
     "stats": "Verbindungsstatistik",
-    "title": "Remotedesktop",
+    "title": "Desktop",
     "unavailable": "Prüfe, ob die Bildschirmfreigabe aktiviert ist.",
     "unsupported": "Aktualisiere Okou Desktop für den Remotezugriff.",
     "upload": "Upload",
     "username": "Benutzername",
-    "view": "Desktop anzeigen",
     "watching": "Nur Ansicht"
   },
   "remoteDevices": {
@@ -5282,6 +4969,7 @@
     "deleteDescription": "Das Gerät und alle zugehörigen Verbindungen werden dauerhaft gelöscht.",
     "deleteDevice": "Gerät löschen",
     "deleteTitle": "{{device}} löschen?",
+    "devicePermissions": "Geräteberechtigungen",
     "empty": "Noch keine Remote-Geräte.",
     "fair": "Mittel",
     "fast": "Gut",
@@ -5328,12 +5016,13 @@
     "shared": "Geteilt",
     "shareDevice": "Computer teilen",
     "sharedWithMe": "Mit mir geteilt",
-    "sharingHelp": "Mitglieder können den Desktop über VNC sehen und steuern. Mitglieder können ihren Agenten erlauben, Befehle auszuführen, auf Dateien zuzugreifen und alle von diesem Computer erreichbaren TCP-Ports weiterzuleiten. Nur du verwaltest die Freigabe. Mitglieder können eine lokale Shell öffnen und bestehende Terminals ansehen, übernehmen oder beenden. Der Widerruf sperrt neue Zugriffe in allen Chats. Bestehende WebRTC-Verbindungen können offen bleiben.",
+    "sharingHelp": "Mitglieder können den Desktop sehen und steuern. Mitglieder können ihren Agenten erlauben, Befehle auszuführen, auf Dateien zuzugreifen und alle von diesem Computer erreichbaren TCP-Ports weiterzuleiten. Nur du verwaltest die Freigabe. Mitglieder können eine lokale Shell öffnen und bestehende Terminals ansehen, übernehmen oder beenden. Der Widerruf sperrt neue Zugriffe in allen Chats. Bestehende WebRTC-Verbindungen können offen bleiben.",
     "slow": "Hohe Latenz",
     "specificMembers": "Bestimmte Mitglieder",
     "title": "Remote-Geräte",
     "unavailable": "Dieses Gerät ist nicht verfügbar.",
     "usage": {
+      "browser": "Browser",
       "cpuLabel": "CPU",
       "cpuUsage": "CPU-Auslastung",
       "diskUsed": "Belegter Speicherplatz",
@@ -5345,7 +5034,6 @@
       "unavailable": "Ressourcen nicht verfügbar",
       "upload": "↑ Upload"
     },
-    "vnc": "VNC",
     "wholeOrganization": "Gesamte Organisation"
   },
   "runErrors": {
@@ -5407,6 +5095,7 @@
         "label": "Abonnementnutzung",
         "limitReached": "Limit erreicht",
         "lowUsage": "Abonnementnutzung: weniger als 20 % verbleibend",
+        "modelWeeklyLimit": "{{model}} Wochenlimit",
         "resetTimeUnavailable": "Rücksetzzeit nicht verfügbar",
         "usage": "{{provider}} Nutzung",
         "usageRemaining": "{{provider}} {{window}} übrig",
@@ -5469,7 +5158,7 @@
           "title": "Einstellungen"
         },
         "proactiveLearning": {
-          "title": "Proactive"
+          "title": "Proaktive Dienste"
         },
         "tools": {
           "title": "Tools"
@@ -5635,9 +5324,12 @@
         "status": {
           "connected": "Verbunden",
           "fiveHour": "5h",
+          "fiveHourShort": "5h",
           "left": "{{percent}} übrig",
+          "modelWeekly": "{{model}} Woche",
           "stale": "Aufmerksamkeit",
-          "week": "Woche"
+          "week": "Woche",
+          "weekShort": "W"
         },
         "useAccount": "Verwenden"
       },
@@ -6834,6 +6526,7 @@
       "openPrivateCopy": "Private Kopie öffnen",
       "overridden": "Für dich überschrieben",
       "overrideHelp": "/{{name}} verwendet deine private Kopie. Du siehst die geteilte Definition.",
+      "recapVisualization": "Visualisierung",
       "sharedWith": "Mit {{workspace}} geteilt",
       "usedFor": "Verwendet für /{{name}}"
     }

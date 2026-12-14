@@ -83,8 +83,12 @@ export function ResourceDetails({
     .filter(Boolean)
     .join(" · ");
   const { transport, country, colo } = data.link;
+  const browser = t(($) => {
+    return $.remoteDevices.usage.browser;
+  });
+  // Both location codes describe the Node side of the relay.
   const route =
-    transport === "Relay" ? [country, colo].filter(Boolean) : [transport];
+    transport === "Relay" ? [colo, country].filter(Boolean) : [transport];
   return (
     <>
       <p className="truncate text-muted-foreground" title={system}>
@@ -125,15 +129,15 @@ export function ResourceDetails({
             />
           )}
       </div>
-      <div className="grid gap-4 rounded-xl border border-divider p-4 @sm:p-5">
-        <h4 className="flex items-center gap-1.5 text-[13px] font-medium">
+      <div className="grid gap-4 rounded-xl border border-divider p-4 @sm:p-5 @2xl:grid-cols-2">
+        <h4 className="col-span-full flex items-center gap-1.5 text-[13px] font-medium">
           <Network size={16} aria-hidden className="text-muted-foreground" />
           {t(($) => {
             return $.remoteDevices.usage.network;
           })}
         </h4>
-        <div className="flex items-center gap-2">
-          {["Node", ...route, "Okou"].map((hop) => {
+        <div className="col-span-full flex items-center gap-2">
+          {[browser, ...route, "Node"].map((hop) => {
             return (
               <span
                 key={hop}

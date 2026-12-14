@@ -1,3 +1,5 @@
+import { FeatureSwitchKey } from "@okouai/core/feature-switch-key";
+import { updateFeatureSwitchesForUser } from "./helpers/feature-switches";
 import { server } from "../../../mocks/server";
 import { http, HttpResponse } from "msw";
 import { createPublicKey, randomUUID, verify } from "node:crypto";
@@ -54,7 +56,6 @@ describe("node tunnel routes", () => {
         "node.delegate.v1",
         "node.webrtc.v1",
       ],
-      localPort: 43_127,
     });
     createRouteMocks(context).clerk.session(owner.userId, owner.orgId);
     const params = { deviceId: connectionId };
@@ -219,6 +220,48 @@ describe("node tunnel routes", () => {
       [404],
     );
   });
+  it("defaults to native capture for owners with a compatible viewer and consenting host", async () => {
+    const owner = member();
+    const desktops = createComputerUseBddApi(context);
+    const { hostId } = await desktops.startComputerUseHost(owner, {
+      supportedCapabilities: ["node.tunnel.v2", "node.screen.v1"],
+    });
+    const legacy = await desktops.startComputerUseHost(owner, {
+      supportedCapabilities: ["node.tunnel.v2"],
+    });
+    createRouteMocks(context).clerk.session(owner.userId, owner.orgId);
+    const open = async (connectionId: string, native: boolean) => {
+      const { body } = await accept(
+        nodeTunnelApi.openDesktop({
+          headers,
+          body: { connectionId },
+          query: native ? { screen: "native" } : {},
+        }),
+        [200],
+      );
+      return {
+        screen: body.screen,
+        claims: decodeSegment(body.authorization.ticket.split(".")[1]),
+      };
+    };
+    await expect(open(legacy.hostId, true)).resolves.toMatchObject({
+      claims: { scope: ["svc:vnc"] },
+    });
+    await expect(open(hostId, false)).resolves.toMatchObject({
+      claims: { scope: ["svc:vnc"] },
+    });
+    await expect(open(hostId, true)).resolves.toMatchObject({
+      screen: "native",
+      claims: { owner: true, aud: hostId, scope: ["svc:screen"] },
+    });
+    await updateFeatureSwitchesForUser(context, owner, {
+      [FeatureSwitchKey.NativeDesktop]: false,
+    });
+    await expect(open(hostId, true)).resolves.toMatchObject({
+      claims: { scope: ["svc:vnc"] },
+    });
+  });
+
   it("issues signed owner tickets and wakes the owned host for tunnel and desktop sessions", async () => {
     const desktops = createComputerUseBddApi(context);
     const owner = member();
@@ -230,7 +273,6 @@ describe("node tunnel routes", () => {
     const legacyHost = await desktops.startComputerUseHost(owner, {
       hostName: "Legacy Mac",
       supportedCapabilities: [],
-      localPort: 43_128,
     });
     createRouteMocks(context).clerk.session(owner.userId, owner.orgId);
     const ticketBody: {
@@ -282,7 +324,7 @@ describe("node tunnel routes", () => {
     );
     expect(issued.body).toMatchObject({
       nodeId: nodeHost.hostId,
-      localPort: 43_127,
+      localPort: null,
     });
 
     const keys = await accept(nodeTunnelApi.keys({}), [200]);
@@ -424,12 +466,10 @@ describe("node tunnel routes", () => {
     const host = await desktops.startComputerUseHost(owner, {
       hostName: "Node Mac",
       supportedCapabilities: ["node.tunnel.v2"],
-      localPort: 43_127,
     });
     const teammateHost = await desktops.startComputerUseHost(teammate, {
       hostName: "Teammate Mac",
       supportedCapabilities: ["node.tunnel.v2"],
-      localPort: 43_127,
     });
     const requestBoth = async <Status extends 200 | 404 | 409>(
       connectionId: string,
@@ -470,9 +510,8 @@ describe("node tunnel routes", () => {
 
   it("keeps independent Mac deadlines after a batch grant", async () => {
     const owner = member();
-    const { hostId: connectionId } = await createComputerUseBddApi(
-      context,
-    ).startComputerUseHost(owner, { localPort: 43_127 });
+    const { hostId: connectionId } =
+      await createComputerUseBddApi(context).startComputerUseHost(owner);
     createRouteMocks(context).clerk.session(owner.userId, owner.orgId);
     const params = { deviceId: connectionId };
     const policies = async () => {

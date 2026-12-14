@@ -580,12 +580,8 @@ export {
 } from "./realtime";
 
 export {
-  logStatusSchema,
-  logDetailSchema,
   triggerSourceSchema,
   // Inferred types
-  type LogStatus,
-  type LogDetail,
   type TriggerSource,
 } from "./logs";
 

@@ -3,88 +3,10 @@
     "close": "Tutup"
   },
   "activity": {
-    "codex": {
-      "codexError": "Galat Codex",
-      "commandStatus": "Perintah {{status}}",
-      "contextCompaction": "Konteks dipadatkan",
-      "error": "Galat: {{error}}",
-      "fileChangeKind": "ubah",
-      "fileOperationCompleted": "Operasi file selesai",
-      "fileOperationStatus": "Operasi file {{status}}",
-      "fileReadCompleted": "Pembacaan file selesai",
-      "fileReadStatus": "Pembacaan file {{status}}",
-      "filesChanged": "[files] File yang berubah:",
-      "genericEvent": "Codex {{eventType}}",
-      "genericItem": "Codex {{label}} ({{details}}){{suffix}}",
-      "idDetail": "id: {{id}}",
-      "item": "item",
-      "moreChanges_one": "- ... +{{count}} perubahan lagi",
-      "moreChanges_other": "- ... +{{count}} perubahan lagi",
-      "moreSteps_one": "- ... +{{count}} langkah lagi",
-      "moreSteps_other": "- ... +{{count}} langkah lagi",
-      "planPrefix": "[plan]",
-      "planStatus": {
-        "completed": "selesai",
-        "inProgress": "sedang berlangsung",
-        "pending": "tertunda",
-        "step": "langkah"
-      },
-      "status": "Status: {{status}}",
-      "statusDetail": "status: {{status}}",
-      "subAgentActivity": {
-        "completed": "Subagen selesai",
-        "interacted": "Berinteraksi dengan subagen",
-        "interrupted": "Subagen dihentikan",
-        "started": "Subagen dimulai"
-      },
-      "turnFailed": "Giliran gagal",
-      "turnStatus": "Giliran {{status}}",
-      "warning": "[warning] {{message}}",
-      "warningFallback": "Peringatan Codex"
-    },
     "context": {
-      "access": "Akses",
-      "cleanupPaths": "Jalur pembersihan",
-      "environmentMapping": "Pemetaan Lingkungan",
-      "featureFlags": "Flag Fitur",
-      "filterSkills": "Filter skill berdasarkan nama atau jalur",
-      "firewalls": "Firewall",
-      "mountKind": {
-        "instructions": "Instruksi",
-        "memory": "Memori",
-        "skill": "Skill",
-        "template": "Templat"
-      },
-      "mountOutcome": {
-        "applied": "Diterapkan",
-        "empty": "Kosong",
-        "failed": "Gagal",
-        "reused": "Digunakan kembali",
-        "skipped": "Dilewati"
-      },
-      "mountPath": "Jalur mount",
-      "name": "Nama",
-      "networkPolicies": "Kebijakan Jaringan",
-      "noMatchingSkills": "Tidak ada skill yang cocok",
-      "none": "Tidak ada",
-      "prompt": "Prompt",
-      "readOnly": "Hanya baca",
-      "readWrite": "Baca/tulis",
-      "runId": "ID Run",
-      "secrets": "Rahasia",
-      "session": "Sesi",
-      "skillsCount": "Skill ({{total}})",
-      "status": "Status",
-      "storageMounts": "Mount penyimpanan",
-      "storageName": "Nama Penyimpanan",
-      "systemPrompt": "Prompt sistem",
-      "type": "Jenis",
-      "value": "Nilai",
-      "variables": "Variabel",
-      "version": "Versi"
+      "access": "Akses"
     },
     "detail": {
-      "activity": "Aktivitas",
       "errorGuidance": {
         "concurrentRunLimitReached": {
           "guidance": "Tunggu run saat ini selesai sebelum menjalankan run baru.",
@@ -97,220 +19,15 @@
           "guidance": "Provider model sedang tidak tersedia.",
           "title": "Provider sementara tidak tersedia"
         }
-      },
-      "fields": {
-        "duration": "Durasi",
-        "model": "Model",
-        "source": "Sumber",
-        "status": "Status",
-        "time": "Waktu"
-      },
-      "modelProvidedBy": "{{model}} disediakan oleh {{provider}}",
-      "steps": {
-        "matched": "({{matched}}/{{total}} cocok)",
-        "noEvents": "Tidak ada event tersedia",
-        "search": "Cari langkah",
-        "systemPrompt": "Prompt sistem",
-        "title": "Langkah",
-        "total": "{{total}} total",
-        "userPrompt": "Prompt"
-      },
-      "tabs": {
-        "context": "Konteks",
-        "network": "Jaringan",
-        "steps": "Langkah"
       }
     },
     "events": {
-      "agents_one": "agen",
-      "agents_other": "agen",
-      "allTasksCompleted": "Semua tugas selesai",
-      "argsLabel": "args:",
-      "calls_one": "{{formattedCount}} panggilan",
-      "calls_other": "{{formattedCount}} panggilan",
-      "commands_one": "perintah",
-      "commands_other": "perintah",
-      "duration": "Durasi: {{duration}}",
-      "emptyOutput": "(output kosong)",
-      "files_one": "{{formattedCount}} file",
-      "files_other": "{{formattedCount}} file",
-      "initialize": "Inisialisasi",
-      "inputTokens": "di: {{formattedCount}}",
-      "models_one": "{{formattedCount}} model",
-      "models_other": "{{formattedCount}} model",
-      "moreItems_one": "... {{count}} item lagi",
-      "moreItems_other": "... {{count}} item lagi",
-      "nameLabel": "nama:",
-      "outputTokens": "keluar: {{formattedCount}}",
-      "remainingLines_one": "+{{formattedCount}} baris",
-      "remainingLines_other": "+{{formattedCount}} baris",
-      "searches_one": "{{formattedCount}} pencarian",
-      "searches_other": "{{formattedCount}} pencarian",
       "steps_one": "{{formattedCount}} langkah",
-      "steps_other": "{{formattedCount}} langkah",
-      "summary": "Ringkasan",
-      "task": "Tugas",
-      "thinking": "Berpikir",
-      "todo": "Todo",
-      "toolFailed": "{{toolName}} gagal",
-      "tools_one": "alat",
-      "tools_other": "alat",
-      "truncated": "dipotong",
-      "turns_one": "{{formattedCount}} giliran",
-      "turns_other": "{{formattedCount}} giliran",
-      "unknownTool": "Tidak diketahui"
-    },
-    "inspect": {
-      "contextUnavailable": {
-        "description": "Konteks eksekusi tidak tersedia di log impor ini.",
-        "title": "Konteks tidak tersedia"
-      },
-      "documentTitle": "Inspeksi Log",
-      "errors": {
-        "invalid": "File JSON tidak valid. Unggah file JSON log aktivitas yang diekspor.",
-        "oversized": "File JSON terlalu besar. Unggah file JSON log aktivitas yang diekspor di bawah 25 MB."
-      },
-      "fallbackName": "Log Impor",
-      "inspect": "Inspeksi",
-      "networkUnavailable": {
-        "description": "Log jaringan tidak tersedia di log impor ini.",
-        "title": "Log jaringan tidak tersedia"
-      },
-      "noLog": {
-        "description": "Unggah file JSON log aktivitas untuk memeriksanya.",
-        "title": "Belum ada log yang dimuat",
-        "upload": "Unggah JSON"
-      }
-    },
-    "network": {
-      "actions": {
-        "block": "BLOKIR"
-      },
-      "browser": "browser",
-      "capture": {
-        "binaryData": "[Data biner, {{size}} base64-encoded]",
-        "complete": "selesai",
-        "headersWithCount": "{{title}} ({{formattedCount}})",
-        "requestBody": "Isi Permintaan",
-        "requestHeaders": "Header Permintaan",
-        "responseBody": "Isi Respons",
-        "responseHeaders": "Header Respons",
-        "truncated": "dipotong"
-      },
-      "details": {
-        "action": "Aksi",
-        "authCacheHit": "Cache Hit",
-        "authRefreshedConnectors": "Konektor Dimuat Ulang",
-        "authRefreshedSecrets": "Secret Dimuat Ulang",
-        "authResolvedSecrets": "Secret Diselesaikan",
-        "authUrlRewrite": "Penulisan Ulang URL",
-        "baseUrl": "URL Dasar",
-        "billable": "Dapat Ditagih",
-        "browserUserAgent": "Browser User-Agent",
-        "connectorBaseUrl": "URL Dasar Konektor",
-        "connectorDiagnostic": "Diagnostik Konektor",
-        "connectorEnvNames": "Nama Env Konektor",
-        "connectorReason": "Alasan Konektor",
-        "connectorRouteCandidates": "Calon Rute Konektor",
-        "connectorRouteReason": "Alasan Rute Konektor",
-        "dnsEvent": "Peristiwa DNS",
-        "dnsQueryType": "Tipe Kueri DNS",
-        "dnsResult": "Hasil DNS",
-        "dnsSerial": "Serial DNS",
-        "error": "Galat",
-        "firewall": "Firewall",
-        "host": "Host",
-        "latency": "Latensi",
-        "method": "Metode",
-        "modelCatalogCacheBypassReason": "Alasan Pengabaian Cache Katalog Model",
-        "modelCatalogCacheEntryAge": "Usia Entri Cache Katalog Model",
-        "modelCatalogCacheEvictionCount": "Jumlah Pengusiran Cache Katalog Model",
-        "modelCatalogCacheStatus": "Status Cache Katalog Model",
-        "modelCatalogCacheValidationLatency": "Latensi Validasi Cache Katalog Model",
-        "modelCatalogPrefetchRole": "Peran Prefetch Katalog Model",
-        "modelCatalogUpstreamEncoding": "Encoding Upstream Katalog Model",
-        "openrouterAttempts": "OpenRouter Percobaan penyedia",
-        "openrouterAttemptsIncomplete": "OpenRouter Percobaan tidak lengkap",
-        "openrouterGenerationId": "OpenRouter ID generasi",
-        "openrouterModel": "OpenRouter Model",
-        "openrouterProvider": "OpenRouter Penyedia",
-        "params": "Parameter",
-        "permission": "Izin",
-        "permissionError": "Galat Izin",
-        "port": "Port",
-        "requestSize": "Ukuran Permintaan",
-        "responseSize": "Ukuran Respons",
-        "ruleMatch": "Kecocokan Aturan",
-        "status": "Status",
-        "timestamp": "Stempel Waktu",
-        "type": "Tipe",
-        "upstreamBindingClientBindingCount": "Jumlah Binding Klien Upstream",
-        "upstreamBindingClientBindingEndpointMatch": "Kecocokan Endpoint Binding Klien Upstream",
-        "upstreamBindingClientBindingHosts": "Host Binding Klien Upstream",
-        "upstreamBindingClientBindingMatch": "Kecocokan Binding Klien Upstream",
-        "upstreamBindingClientId": "ID Klien Binding Upstream",
-        "upstreamBindingClientSockname": "Sockname Klien Binding Upstream",
-        "upstreamBindingDirectBindingHost": "Host Binding Langsung Upstream",
-        "upstreamBindingDirectBindingKinds": "Jenis Binding Langsung Upstream",
-        "upstreamBindingDirectBindingPort": "Port Binding Langsung Upstream",
-        "upstreamBindingDirectBindingPresent": "Binding Langsung Upstream Ada",
-        "upstreamBindingReason": "Alasan Binding Upstream",
-        "upstreamBindingRequestHost": "Host Permintaan Binding Upstream",
-        "upstreamBindingRequestPort": "Port Permintaan Binding Upstream",
-        "upstreamBindingServerAddress": "Alamat Server Binding Upstream",
-        "upstreamBindingServerConnected": "Server Binding Upstream Terhubung",
-        "upstreamBindingServerId": "ID Server Binding Upstream",
-        "upstreamBindingServerPeername": "Peername Server Binding Upstream",
-        "upstreamBindingServerSockname": "Sockname Server Binding Upstream",
-        "upstreamBindingTrustedHost": "Host Tepercaya Binding Upstream",
-        "url": "URL"
-      },
-      "filter": {
-        "allTypes": "Semua tipe",
-        "selectedTypes_one": "{{formattedCount}} tipe",
-        "selectedTypes_other": "{{formattedCount}} tipe",
-        "type": "Filter tipe"
-      },
-      "headers": {
-        "latency": "Latensi",
-        "method": "Metode",
-        "permission": "Izin",
-        "status": "Status",
-        "time": "Waktu",
-        "type": "Jenis",
-        "urlHost": "URL / Host"
-      },
-      "no": "Tidak",
-      "noMatchingLogs": "Tidak ada log yang cocok dalam hasil yang dimuat",
-      "unknown": "tidak diketahui",
-      "yes": "Ya"
-    },
-    "sources": {
-      "agent": "Agen",
-      "agentphone": "iMessage",
-      "automationEvent": "Peristiwa otomatisasi",
-      "automationSchedule": "Jadwal otomatisasi",
-      "discord": "Discord",
-      "email": "Email",
-      "feishu": "Feishu",
-      "github": "GitHub",
-      "lark": "Lark",
-      "slack": "Slack",
-      "teams": "Teams",
-      "telegram": "Telegram",
-      "test": "Tes",
-      "web": "Web",
-      "webhook": "Webhook",
-      "wechat": "WeChat"
+      "steps_other": "{{formattedCount}} langkah"
     },
     "statuses": {
-      "cancelled": "Dibatalkan",
       "completed": "Selesai",
-      "failed": "Gagal",
-      "pending": "Menunggu",
-      "queued": "Dalam antrean",
-      "running": "Berjalan",
-      "timeout": "Timeout"
+      "running": "Berjalan"
     }
   },
   "agentContext": {
@@ -372,13 +89,13 @@
       },
       "navigation": {
         "artifacts": "Artifact",
-        "audit": "Audit",
         "connectors": "Konektor",
         "settings": "Pengaturan",
         "workflows": "Alur kerja",
         "works": "Tempat {{assistantName}} bekerja"
       },
       "rail": {
+        "audit": "Audit",
         "workflows": "Alur kerja",
         "works": "Bekerja"
       },
@@ -879,7 +596,6 @@
       "eventId": "ID peristiwa",
       "exitCode": "Kode keluar",
       "expiresAt": "Hingga {{date}}",
-      "filterByRun": "Filter aktivitas berdasarkan run ini",
       "occurredAt": "Terjadi pada",
       "operation": "Operasi",
       "permission": "Izin",
@@ -914,21 +630,6 @@
       "conversation": "Percakapan {{id}}",
       "remoteDevice": "Perangkat jarak jauh"
     },
-    "filters": {
-      "allActors": "Semua pelaku",
-      "allEvents": "Semua peristiwa",
-      "allResources": "Semua sumber daya",
-      "allResults": "Semua hasil",
-      "anyTime": "Kapan saja",
-      "clearRunFilter": "Hapus filter run",
-      "clearThreadFilter": "Hapus filter percakapan",
-      "deletedResourceOption": "{{name}} (Dihapus)",
-      "refresh": "Segarkan riwayat",
-      "runChip": "Run {{id}}",
-      "showFilters": "Filter",
-      "threadChip": "Percakapan {{id}}",
-      "typeAriaLabel": "Jenis audit"
-    },
     "inspectEventAriaLabel": "{{event}} pada {{resource}}",
     "outcomes": {
       "denied": "Ditolak",
@@ -936,7 +637,7 @@
       "success": "Berhasil"
     },
     "pagination": {
-      "loading": "Memuat aktivitas yang cocok",
+      "loading": "Memuat peristiwa…",
       "next": "Berikutnya",
       "previous": "Sebelumnya",
       "rows": "Baris",
@@ -949,31 +650,19 @@
       "deny": "tolak"
     },
     "states": {
-      "clearFilters": "Hapus filter",
-      "emptyDescription": "Aktivitas konektor dan perangkat jarak jauh Anda akan muncul di sini.",
+      "emptyDescription": "Perubahan akun dan izin akses untuk konektor dan perangkat jarak jauh akan muncul di sini.",
       "emptyFooter": "Tidak ada hasil",
-      "emptyTitle": "Belum ada aktivitas",
-      "errorDescription": "Coba lagi untuk memuat aktivitas Anda. Filter Anda tetap tersimpan.",
-      "errorFooter": "Aktivitas tidak tersedia",
-      "errorTitle": "Tidak dapat memuat aktivitas",
-      "loadingFooter": "Memuat aktivitas…",
-      "loadingHeader": "Aktivitas Anda",
-      "noResultsTitle": "Tidak ada aktivitas yang cocok",
+      "emptyTitle": "Belum ada peristiwa keamanan",
+      "errorDescription": "Coba muat log lagi.",
+      "errorFooter": "Log tidak tersedia",
+      "errorTitle": "Log audit keamanan gagal dimuat",
+      "loadingFooter": "Memuat peristiwa…",
+      "noResultsTitle": "Tidak ada peristiwa yang cocok",
+      "showAll": "Lihat semua peristiwa keamanan",
       "tryAgain": "Coba lagi",
       "viewConnectors": "Lihat konektor"
     },
-    "tabs": {
-      "all": "Semua aktivitas",
-      "connectors": "Konektor",
-      "remoteDevices": "Perangkat jarak jauh"
-    },
-    "timeRanges": {
-      "any": "Kapan saja",
-      "last24Hours": "24 jam terakhir",
-      "last30Days": "30 hari terakhir",
-      "last7Days": "7 hari terakhir"
-    },
-    "title": "Riwayat aktivitas"
+    "title": "Log audit keamanan"
   },
   "auth": {
     "documentTitles": {
@@ -2029,8 +1718,10 @@
     },
     "documentTitle": "Chat",
     "elicitation": {
+      "cancelRequest": "Batalkan permintaan",
       "dateTimePlaceholder": "YYYY-MM-DDTHH:MM:SSZ",
       "decline": "Tolak",
+      "declineAnswer": "Tolak menjawab",
       "defaultTitle": "Tindakan diperlukan",
       "loadFailed": "Tidak dapat memuat permintaan ini.",
       "openConversation": "Buka percakapan",
@@ -2373,6 +2064,7 @@
       "file": "[File: {{filename}}]",
       "pauseVoice": "Jeda pesan suara",
       "playVoice": "Putar pesan suara",
+      "retrySend": "Coba kirim ulang pesan",
       "retryVoice": "Coba putar kembali",
       "template": "[Template: {{title}}]",
       "voice": "Pesan suara"
@@ -2510,14 +2202,8 @@
       },
       "estimate": {
         "credits": "{{credits}} kredit",
-        "details": "Detail tugas",
         "duration": "Sekitar {{duration}}",
-        "elapsed": "Waktu berlalu",
-        "minutes": "{{range}} menit",
-        "takingLonger": "Kali ini isinya cukup banyak, kami sedang menyempurnakannya dengan teliti. Mohon tunggu sebentar lagi.",
-        "title": "Perkiraan tugas",
-        "totalCredits": "Perkiraan kredit",
-        "totalTime": "Perkiraan total waktu"
+        "minutes": "{{range}} menit"
       },
       "expandWorkHistory": "Kembangkan riwayat kerja",
       "fastModelName": "{{model}} Fast",
@@ -5207,6 +4893,7 @@
     "idle": "Tidak ada perubahan layar baru-baru ini",
     "input": "Kontrol jarak jauh",
     "latency": "Waktu bolak-balik",
+    "nativeUnavailable": "Layar tidak dapat dibagikan. Periksa sesi desktop dan izin kontrol layar di komputer.",
     "offline": "Pastikan perangkat online.",
     "password": "Kata sandi",
     "popout": "Buka di tab baru",
@@ -5215,14 +4902,14 @@
     "release": "Lepas kontrol",
     "retry": "Hubungkan lagi",
     "sent": "Dikirim",
+    "setupGuide": "Menyiapkan VNC di macOS atau Linux",
     "signInTo": "Masuk ke {{name}}",
     "stats": "Statistik koneksi",
-    "title": "Desktop jarak jauh",
+    "title": "Desktop",
     "unavailable": "Pastikan berbagi layar diaktifkan.",
     "unsupported": "Perbarui Okou Desktop untuk menggunakan desktop jarak jauh.",
     "upload": "Unggah",
     "username": "Nama pengguna",
-    "view": "Lihat desktop",
     "watching": "Hanya lihat"
   },
   "remoteDevices": {
@@ -5252,6 +4939,7 @@
     "deleteDescription": "Perangkat ini dan semua koneksinya akan dihapus secara permanen.",
     "deleteDevice": "Hapus perangkat",
     "deleteTitle": "Hapus {{device}}?",
+    "devicePermissions": "Izin perangkat",
     "empty": "Belum ada perangkat jarak jauh.",
     "fair": "Sedang",
     "fast": "Lancar",
@@ -5298,12 +4986,13 @@
     "shared": "Dibagikan",
     "shareDevice": "Bagikan komputer",
     "sharedWithMe": "Dibagikan kepada saya",
-    "sharingHelp": "Anggota dapat melihat dan mengontrol desktop melalui VNC. Anggota dapat mengizinkan agen mereka menjalankan perintah, mengakses file, dan meneruskan port TCP apa pun yang dapat dijangkau komputer ini. Hanya Anda yang dapat mengelola berbagi. Anggota dapat membuka shell lokal serta melihat, mengambil alih, atau mengakhiri terminal yang ada. Pencabutan memblokir akses baru di semua obrolan. Koneksi WebRTC yang aktif mungkin tetap terbuka.",
+    "sharingHelp": "Anggota dapat melihat dan mengontrol desktop. Anggota dapat mengizinkan agen mereka menjalankan perintah, mengakses file, dan meneruskan port TCP apa pun yang dapat dijangkau komputer ini. Hanya Anda yang dapat mengelola berbagi. Anggota dapat membuka shell lokal serta melihat, mengambil alih, atau mengakhiri terminal yang ada. Pencabutan memblokir akses baru di semua obrolan. Koneksi WebRTC yang aktif mungkin tetap terbuka.",
     "slow": "Latensi tinggi",
     "specificMembers": "Anggota tertentu",
     "title": "Perangkat jarak jauh",
     "unavailable": "Perangkat ini tidak tersedia.",
     "usage": {
+      "browser": "Browser",
       "cpuLabel": "CPU",
       "cpuUsage": "Penggunaan CPU",
       "diskUsed": "Disk terpakai",
@@ -5315,7 +5004,6 @@
       "unavailable": "Sumber daya tidak tersedia",
       "upload": "↑ Unggah"
     },
-    "vnc": "VNC",
     "wholeOrganization": "Seluruh organisasi"
   },
   "runErrors": {
@@ -5377,6 +5065,7 @@
         "label": "Penggunaan langganan",
         "limitReached": "Batas tercapai",
         "lowUsage": "Penggunaan langganan: tersisa kurang dari 20%",
+        "modelWeeklyLimit": "Batas mingguan {{model}}",
         "resetTimeUnavailable": "Waktu reset tidak tersedia",
         "usage": "Penggunaan {{provider}}",
         "usageRemaining": "Sisa {{provider}} {{window}}",
@@ -5439,7 +5128,7 @@
           "title": "Preferensi"
         },
         "proactiveLearning": {
-          "title": "Proactive"
+          "title": "Layanan proaktif"
         },
         "tools": {
           "title": "Alat"
@@ -5605,9 +5294,12 @@
         "status": {
           "connected": "Terhubung",
           "fiveHour": "5 jam",
+          "fiveHourShort": "5h",
           "left": "Sisa {{percent}}",
+          "modelWeekly": "{{model}} mingguan",
           "stale": "Perhatian",
-          "week": "Minggu"
+          "week": "Minggu",
+          "weekShort": "M"
         },
         "useAccount": "Gunakan"
       },
@@ -6802,6 +6494,7 @@
       "openPrivateCopy": "Buka salinan pribadi",
       "overridden": "Menggunakan versi pribadi Anda",
       "overrideHelp": "/{{name}} menggunakan salinan pribadi Anda. Anda sedang melihat definisi bersama.",
+      "recapVisualization": "Visualisasi",
       "sharedWith": "Dibagikan dengan {{workspace}}",
       "usedFor": "Digunakan untuk /{{name}}"
     }
