@@ -1695,6 +1695,11 @@ internal constructor(
             if (workspaceCatalogDenied) ArtifactProblem.Denied else ArtifactProblem.Missing
 
         val evictedPreviews = mutableMapOf<String, ArtifactPreviewState>()
+        val evictedLinkSources = mutableSetOf<ArtifactLinkSource>()
+        fun recordEvictedLinkSources(preview: ArtifactPreviewState) {
+            preview.access?.linkSource?.let(evictedLinkSources::add)
+            preview.info?.linkSource?.let(evictedLinkSources::add)
+        }
         val currentPreview = current.preview
         val evictActivePreview =
             currentPreview != null &&
@@ -1703,6 +1708,7 @@ internal constructor(
                     shouldEvictPreviewForChat(currentPreview, threadId, activeContextChatId))
         if (evictActivePreview) {
             evictedPreviews[currentPreview.id] = currentPreview
+            recordEvictedLinkSources(currentPreview)
         }
         val evictedAdjacentIds = mutableSetOf<String>()
         for ((id, adjacent) in current.adjacentPreviews) {
@@ -1713,6 +1719,7 @@ internal constructor(
             ) {
                 evictedAdjacentIds.add(id)
                 evictedPreviews[id] = adjacent
+                recordEvictedLinkSources(adjacent)
             }
         }
 
@@ -1732,6 +1739,7 @@ internal constructor(
             ) {
                 previewIterator.remove()
                 evictedPreviews.putIfAbsent(id, recent.state)
+                recordEvictedLinkSources(recent.state)
             }
         }
 
@@ -1745,6 +1753,7 @@ internal constructor(
             ) {
                 mountedEvictedIds.add(id)
                 evictedPreviews.putIfAbsent(id, mounted)
+                recordEvictedLinkSources(mounted)
             }
         }
 
@@ -1752,7 +1761,7 @@ internal constructor(
             evictedChatPreviews.getOrPut(threadId) { mutableSetOf() }.addAll(evictedPreviews.keys)
         }
 
-        evictedPreviews.values.forEach { evictLinkEditor(it.linkSource) }
+        evictedLinkSources.forEach(::evictLinkEditor)
         // Release image caches after iterating `previews` because `forgetImage` removes from
         // `previews`.
         evictedPreviews.values.filter { it.isFullScreenMedia }.forEach(::forgetImage)
@@ -2019,6 +2028,7 @@ internal constructor(
         }
         val previewThreadId = before.info?.sourceChatId ?: activePreviewContextChatId()
         if (previewThreadId != null && previewThreadId in historyUnavailableThreads) {
+            evictPreviewLinkEditors(id, before)
             val missing = ArtifactPreviewState(id, null, problem = ArtifactProblem.Missing)
             updateActiveState { state ->
                 when {
@@ -2411,9 +2421,13 @@ internal constructor(
         id: String,
         preview: ArtifactPreviewState? = mutable.value.preview(id),
     ) {
-        evictLinkEditor(preview?.linkSource)
-        evictLinkEditor(previews.peekKey(id)?.state?.linkSource)
-        evictLinkEditor(previewObservers.mountedValue(id)?.linkSource)
+        fun evictState(state: ArtifactPreviewState?) {
+            evictLinkEditor(state?.access?.linkSource)
+            evictLinkEditor(state?.info?.linkSource)
+        }
+        evictState(preview)
+        evictState(previews.peekKey(id)?.state)
+        evictState(previewObservers.mountedValue(id))
     }
 
     private fun evictLinkEditor(source: ArtifactLinkSource?) {
