@@ -633,6 +633,7 @@ import {
   runnersConnectorRuntimeSyncContract as OriginalRunnersConnectorRuntimeSyncContract,
   runnersHeartbeatContract as OriginalRunnersHeartbeatContract,
   runnersSteerContract as OriginalRunnersSteerContract,
+  runnersSubscriptionUsageContract as OriginalRunnersSubscriptionUsageContract,
 } from "../contracts/runners";
 import {
   runnersBuiltinFirewallCatalogContract,
@@ -640,6 +641,7 @@ import {
   runnersConnectorRuntimeSyncContract,
   runnersHeartbeatContract,
   runnersSteerContract,
+  runnersSubscriptionUsageContract,
 } from "./runners";
 import { sharedThreadVisibilityContract as OriginalSharedThreadVisibilityContract } from "../contracts/shared-thread-visibility";
 import { sharedThreadVisibilityContract } from "./shared-thread-visibility";
@@ -1284,6 +1286,7 @@ export const clientDescriptorContracts: readonly (readonly [
   ],
   [runnersHeartbeatContract, OriginalRunnersHeartbeatContract],
   [runnersSteerContract, OriginalRunnersSteerContract],
+  [runnersSubscriptionUsageContract, OriginalRunnersSubscriptionUsageContract],
   [sharedThreadVisibilityContract, OriginalSharedThreadVisibilityContract],
   [sharedThreadsContract, OriginalSharedThreadsContract],
   [skillImportSessionsContract, OriginalSkillImportSessionsContract],

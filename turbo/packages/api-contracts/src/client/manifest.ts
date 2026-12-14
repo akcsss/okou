@@ -700,6 +700,7 @@ export const clientDescriptorManifest = [
       "runnersConnectorRuntimeSyncContract",
       "runnersHeartbeatContract",
       "runnersSteerContract",
+      "runnersSubscriptionUsageContract",
     ],
   },
   {
