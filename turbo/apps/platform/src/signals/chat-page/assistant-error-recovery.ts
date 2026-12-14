@@ -580,9 +580,6 @@ function createPersonalSubscriptionRecoveryComputed(
         { showErrorToast: false },
       );
       if (response.status === 500) {
-        if (inFlightRefresh?.token === token) {
-          inFlightRefresh = null;
-        }
         return { personalSubscription: "connected", provider };
       }
       const refreshed: PersonalSubscriptionRecovery =
@@ -599,7 +596,6 @@ function createPersonalSubscriptionRecoveryComputed(
               : null,
           value: refreshed,
         };
-        inFlightRefresh = null;
       }
       return refreshed;
     })();
