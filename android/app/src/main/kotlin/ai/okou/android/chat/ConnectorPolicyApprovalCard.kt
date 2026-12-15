@@ -42,7 +42,10 @@ internal fun ConnectorPolicyApprovalCard(
         ConversationActionWithoutModel(modifier)
         return
     }
-    ActivateConnectorCard(id, request, model)
+    if (!rememberConnectorCardRegistration(id, request, model)) {
+        ConversationUnavailableActionCard(modifier)
+        return
+    }
     val observed by
         remember(model, id) { model.observeEntry(id) }
             .collectAsStateWithLifecycle(remember(model, id) { model.currentEntry(id) })
