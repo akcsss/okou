@@ -1,3 +1,5 @@
+// @vitest-environment-options {"url":"https://app.okou.ai"}
+import { runsQueueContract } from "@okouai/api-contracts/contracts/run-routes";
 import { featureSwitchesContract } from "@okouai/api-contracts/contracts/feature-switches";
 import { FeatureSwitchKey } from "@okouai/core/feature-switch-key";
 import { orgMembersContract } from "@okouai/api-contracts/contracts/org-member-routes";
@@ -1232,7 +1234,7 @@ function mockResourceDirectory() {
   });
 }
 
-function mockResourceDevice() {
+function mockResourceDevice(bundleResourceGrant = false) {
   mockResourceDirectory();
   const sample = {
     host: "office",
@@ -1253,6 +1255,7 @@ function mockResourceDevice() {
   };
   mockRelayNode(context, {
     nodeId: deviceId,
+    bundleResourceGrant,
     resources: [
       // The initial spike should be outside both 30-second peaks by the final frame.
       { ...sample, tx: 900, rx: 800 },
@@ -1443,10 +1446,18 @@ test("opens terminal and desktop beside the directory and returns to the same de
 
 test("opening the node sidebar starts one resource stream and closing it leaves permissions independent", async () => {
   const user = userEvent.setup();
-  mockResourceDevice();
+  const analytics = context.mocks.posthog();
+  mockResourceDevice(true);
+  // A bundled grant must be usable even if the standalone Pipe endpoint is down.
+  context.mocks.api(nodeTunnelContract.createPipe, ({ respond }) => {
+    return respond(503, {
+      error: { code: "UNAVAILABLE", message: "Unavailable" },
+    });
+  });
   mockResourceHost();
   await setupPage({
     context,
+    host: "app.okou.ai",
     path: "/connectors?scope=remote-control",
     featureSwitches: { [FeatureSwitchKey.RemoteNodeSidebar]: true },
   });
@@ -1456,6 +1467,24 @@ test("opening the node sidebar starts one resource stream and closing it leaves 
     await screen.findByRole("region", { name: "Build Mac" }),
   );
   await sidebar.findByTitle("macOS · office");
+  expect(
+    analytics.events
+      .filter((event) => {
+        return event.name === "node_resource_startup";
+      })
+      .map((event) => {
+        return event.properties;
+      }),
+  ).toStrictEqual([
+    expect.objectContaining({
+      bundled: true,
+      transport: "relay",
+      grant_ms: expect.any(Number),
+      relay_start_ms: expect.any(Number),
+      authenticated_ms: expect.any(Number),
+      first_data_ms: expect.any(Number),
+    }),
+  ]);
   expect(sidebar.getByText("37 ms")).toBeInTheDocument();
   expect(sidebar.getByRole("meter", { name: "CPU" })).toBeInTheDocument();
   await user.click(await findFastControl("button", "Disconnect"));
@@ -1744,3 +1773,70 @@ test.each(["offline", "denied"])(
     expect(queryFastControl("button", "Allow for 1 hour", dialog)).toBeNull();
   },
 );
+
+test("Computers is unavailable by direct URL without the beta", async () => {
+  await setupPage({ context, path: "/computers" });
+  await screen.findByText("That page isn't here.");
+  expect(screen.queryByText("My active Okou Computers")).toBeNull();
+});
+
+test("Computers separates workspace capacity from personal chats and opens a device beside the list", async () => {
+  mockResourceDevice();
+  mockResourceHost();
+  context.mocks.api(runsQueueContract.getQueue, ({ query, respond }) => {
+    return respond(200, {
+      concurrency: {
+        tier: "team",
+        limit: 10,
+        active: 2,
+        available: 8,
+        memberUsage: [
+          { userId: "self", displayName: "Alex", active: 1 },
+          { userId: "peer", displayName: "Jules", active: 1 },
+        ],
+      },
+      runningTasks: [],
+      ...(query.computers === "1"
+        ? {
+            myComputers: [
+              {
+                runId,
+                threadId: deviceId,
+                title: "Review launch notes",
+                activeSince: "2026-10-01T12:00:00.000Z",
+              },
+            ],
+          }
+        : {}),
+    });
+  });
+  await setupPage({
+    context,
+    path: "/computers",
+    featureSwitches: { [FeatureSwitchKey.Computers]: true },
+  });
+  await screen.findByText("2 / 10 active in workspace");
+  await expect(
+    findFastControl("link", /Review launch notes/),
+  ).resolves.toHaveAttribute("href", "/chats/" + deviceId);
+  await click(await screen.findByText("View usage"));
+  await expect(screen.findByText("Jules")).resolves.toBeVisible();
+  await click(await findFastControl("link", /Build Mac.*Online/));
+  await screen.findByRole("region", { name: "Build Mac" });
+  expect(location.pathname).toBe("/computers");
+  expect(screen.getByText("My active Okou Computers")).toBeInTheDocument();
+});
+
+test("The Computers beta moves the directory out of Connectors", async () => {
+  await setupPage({
+    context,
+    path: "/connectors",
+    featureSwitches: { [FeatureSwitchKey.Computers]: true },
+  });
+  await findFastControl("radio", "Discover");
+  expect(queryFastControl("radio", "Remote access")).toBeNull();
+  await expect(findFastControl("link", "Computers")).resolves.toHaveAttribute(
+    "href",
+    "/computers",
+  );
+});

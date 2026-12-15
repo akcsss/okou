@@ -1,7 +1,3 @@
-import {
-  publishChatThreadMessageCreated$,
-  projectCommittedChatThreadSearch$,
-} from "./chat-event-publication.service";
 import { sendTeamsRunStartIndicator } from "./teams-thinking-indicator.service";
 import type {
   TeamsInboundActivity,
@@ -21,14 +17,13 @@ import { convert } from "html-to-text";
 import { createHash, randomBytes } from "node:crypto";
 import { v5 as uuidv5 } from "uuid";
 import { env } from "../../lib/env";
+import { formatConversationContext } from "../../lib/integration-conversation-context";
 import { INTEGRATION_DM_SESSION_KEY } from "../../lib/integration-dm-session";
 import { logger } from "../../lib/log";
 import { inferMimetype } from "../../lib/mimetype";
 import { teamsBotDisplayName } from "../../lib/teams-official-app";
 import { nowDate } from "../../lib/time";
-import { waitUntil } from "../context/wait-until";
 import { writeDb$ } from "../external/db";
-import { publishThreadListChangedSafely } from "../external/realtime";
 import {
   checkTeamsConversationMember,
   fetchTeamsChannelMessage,
@@ -44,16 +39,11 @@ import {
 import { safeJsonParse, settle } from "../utils";
 import type { ApiDispatchTimingCollector } from "./api-dispatch-timing.service";
 import { createChatEventSourcePart } from "./chat-event-annotation.service";
-import { resolveEnqueuedChatInputModel$ } from "./chat-input-model.service";
-import { chatQueueWaitNotice } from "./chat-queue-wait-notice";
-import type { ChatQueueWaitReason } from "./chat-queue-wait-reason";
-import {
-  enqueuedChatQueueWaitReason$,
-  notifyRunningChatRunOfPendingInput$,
-  pickEnqueuedChatThread$,
-} from "./chat-thread-queue-drain.service";
 import { createUserMessageDocument } from "./chat-user-message.service";
-import { enqueueIntegrationChatInput$ } from "./integration-chat-queue.service";
+import {
+  createEnqueuedChannelChatScheduler,
+  resolveAndEnqueueIntegrationChatInput$,
+} from "./integration-chat-queue.service";
 import {
   integrationInputMessageFiles,
   materializeIntegrationInputAssets$,
@@ -62,7 +52,6 @@ import {
   type IntegrationInputFile,
 } from "./integration-input-assets.service";
 import { resolveDefaultModelFirstPin$ } from "./model-selection.service";
-import { touchNativeChatThread$ } from "./native-chat-event-write.service";
 import { resolveOptionalChatEnrichment } from "./queued-launch-enrichment.service";
 import { ensureTeamsChatThreadRoute$ } from "./teams-chat-ingress.service";
 import {
@@ -270,10 +259,20 @@ function recordFromUnknown(
     : null;
 }
 
+type TeamsAttachmentLike = TeamsInboundAttachment | TeamsGraphAttachment;
+
+function teamsAttachmentContent(
+  attachment: TeamsAttachmentLike,
+): Readonly<Record<string, unknown>> | null {
+  return recordFromUnknown(attachment.content);
+}
+
 function teamsAttachmentDownloadUrl(
-  attachment: TeamsInboundAttachment,
+  attachment: TeamsAttachmentLike,
+  content: Readonly<Record<string, unknown>> | null,
+  fallbackContentUrlFromContent: boolean,
 ): TeamsAttachmentDownload | null {
-  const directUrl = stringRecordValue(attachment.content, "downloadUrl");
+  const directUrl = stringRecordValue(content, "downloadUrl");
   if (directUrl) {
     return {
       url: directUrl,
@@ -283,11 +282,16 @@ function teamsAttachmentDownloadUrl(
         : {}),
     };
   }
-  if (!attachment.contentUrl) {
+  const contentUrl =
+    attachment.contentUrl ??
+    (fallbackContentUrlFromContent
+      ? stringRecordValue(content, "contentUrl")
+      : null);
+  if (!contentUrl) {
     return null;
   }
   return {
-    url: attachment.contentUrl,
+    url: contentUrl,
     mode:
       attachment.contentType === TEAMS_REFERENCE_ATTACHMENT_CONTENT_TYPE
         ? "graph"
@@ -295,17 +299,21 @@ function teamsAttachmentDownloadUrl(
   };
 }
 
-function teamsAttachmentName(attachment: TeamsInboundAttachment): string {
+function teamsAttachmentName(
+  attachment: TeamsAttachmentLike,
+  content: Readonly<Record<string, unknown>> | null,
+): string {
   return (
     attachment.name ??
-    stringRecordValue(attachment.content, "name") ??
-    stringRecordValue(attachment.content, "fileName") ??
+    stringRecordValue(content, "name") ??
+    stringRecordValue(content, "fileName") ??
     "teams-file"
   );
 }
 
 function teamsAttachmentContentType(
-  attachment: TeamsInboundAttachment,
+  attachment: TeamsAttachmentLike,
+  content: Readonly<Record<string, unknown>> | null,
   filename: string,
 ): string {
   if (
@@ -316,7 +324,7 @@ function teamsAttachmentContentType(
     return attachment.contentType;
   }
 
-  const fileType = stringRecordValue(attachment.content, "fileType");
+  const fileType = stringRecordValue(content, "fileType");
   if (fileType && !filename.endsWith(`.${fileType}`)) {
     return inferMimetype(`${filename}.${fileType}`);
   }
@@ -333,118 +341,23 @@ function teamsUpstreamFileId(
     : `url:${createHash("sha256").update(downloadUrl).digest("hex")}`;
 }
 
-function teamsPromptFile(
-  activity: TeamsMessageActivity,
-  attachment: TeamsInboundAttachment,
-): TeamsPromptFile | null {
-  const download = teamsAttachmentDownloadUrl(attachment);
-  if (!download || !URL.canParse(download.url)) {
-    return null;
-  }
-
-  const name = teamsAttachmentName(attachment);
-  const contentType = teamsAttachmentContentType(attachment, name);
-  const payload: TeamsFileTokenPayload = {
-    tenantId: activity.tenantId,
-    url: download.url,
-    downloadMode: download.mode,
-    downloadInfo: download.downloadInfo,
-    id: attachment.id ?? undefined,
-    name,
-    contentType,
-  };
-  return {
-    fileId: `teams_file_${randomBytes(16).toString("base64url")}`,
-    upstreamFileId: teamsUpstreamFileId(attachment.content, download.url),
-    sourceId: attachment.id ?? undefined,
-    name,
-    contentType,
-    payload,
-  };
-}
-
-function teamsPromptFiles(activity: TeamsMessageActivity): TeamsPromptFile[] {
-  return activity.attachments.flatMap((attachment) => {
-    const file = teamsPromptFile(activity, attachment);
-    return file ? [file] : [];
-  });
-}
-
-function graphAttachmentContent(
-  attachment: TeamsGraphAttachment,
-): Readonly<Record<string, unknown>> | null {
-  return recordFromUnknown(attachment.content);
-}
-
-function teamsGraphAttachmentDownloadUrl(
-  attachment: TeamsGraphAttachment,
-): TeamsAttachmentDownload | null {
-  const content = graphAttachmentContent(attachment);
-  const directUrl = stringRecordValue(content, "downloadUrl");
-  if (directUrl) {
-    return {
-      url: directUrl,
-      mode: undefined,
-      ...(attachment.contentType === TEAMS_FILE_DOWNLOAD_INFO_CONTENT_TYPE
-        ? { downloadInfo: true as const }
-        : {}),
-    };
-  }
-  const contentUrl =
-    attachment.contentUrl ?? stringRecordValue(content, "contentUrl");
-  if (!contentUrl) {
-    return null;
-  }
-  return {
-    url: contentUrl,
-    mode:
-      attachment.contentType === TEAMS_REFERENCE_ATTACHMENT_CONTENT_TYPE
-        ? "graph"
-        : undefined,
-  };
-}
-
-function teamsGraphAttachmentName(attachment: TeamsGraphAttachment): string {
-  const content = graphAttachmentContent(attachment);
-  return (
-    attachment.name ??
-    stringRecordValue(content, "name") ??
-    stringRecordValue(content, "fileName") ??
-    "teams-file"
-  );
-}
-
-function teamsGraphAttachmentContentType(
-  attachment: TeamsGraphAttachment,
-  filename: string,
-): string {
-  const content = graphAttachmentContent(attachment);
-  if (
-    attachment.contentType &&
-    attachment.contentType !== TEAMS_FILE_DOWNLOAD_INFO_CONTENT_TYPE &&
-    attachment.contentType !== TEAMS_REFERENCE_ATTACHMENT_CONTENT_TYPE
-  ) {
-    return attachment.contentType;
-  }
-
-  const fileType = stringRecordValue(content, "fileType");
-  if (fileType && !filename.endsWith(`.${fileType}`)) {
-    return inferMimetype(`${filename}.${fileType}`);
-  }
-  return inferMimetype(filename);
-}
-
-function teamsGraphPromptFile(
+function teamsAttachmentPromptFile(
   tenantId: string,
-  attachment: TeamsGraphAttachment,
+  attachment: TeamsAttachmentLike,
+  fallbackContentUrlFromContent: boolean,
 ): TeamsPromptFile | null {
-  const download = teamsGraphAttachmentDownloadUrl(attachment);
+  const content = teamsAttachmentContent(attachment);
+  const download = teamsAttachmentDownloadUrl(
+    attachment,
+    content,
+    fallbackContentUrlFromContent,
+  );
   if (!download || !URL.canParse(download.url)) {
     return null;
   }
 
-  const name = teamsGraphAttachmentName(attachment);
-  const contentType = teamsGraphAttachmentContentType(attachment, name);
+  const name = teamsAttachmentName(attachment, content);
+  const contentType = teamsAttachmentContentType(attachment, content, name);
   const payload: TeamsFileTokenPayload = {
     tenantId,
     url: download.url,
@@ -456,10 +369,7 @@ function teamsGraphPromptFile(
   };
   return {
     fileId: `teams_file_${randomBytes(16).toString("base64url")}`,
-    upstreamFileId: teamsUpstreamFileId(
-      graphAttachmentContent(attachment),
-      download.url,
-    ),
+    upstreamFileId: teamsUpstreamFileId(content, download.url),
     sourceId: attachment.id ?? undefined,
     name,
     contentType,
@@ -467,12 +377,23 @@ function teamsGraphPromptFile(
   };
 }
 
+function teamsPromptFiles(activity: TeamsMessageActivity): TeamsPromptFile[] {
+  return activity.attachments.flatMap((attachment) => {
+    const file = teamsAttachmentPromptFile(
+      activity.tenantId,
+      attachment,
+      false,
+    );
+    return file ? [file] : [];
+  });
+}
+
 function teamsGraphPromptFiles(
   tenantId: string,
   message: TeamsGraphMessage,
 ): TeamsPromptFile[] {
   return (message.attachments ?? []).flatMap((attachment) => {
-    const file = teamsGraphPromptFile(tenantId, attachment);
+    const file = teamsAttachmentPromptFile(tenantId, attachment, true);
     return file ? [file] : [];
   });
 }
@@ -501,67 +422,37 @@ function emptyPromptNotice(
   };
 }
 
-function formatTeamsSenderBlock(message: TeamsContextMessage): string {
-  const parts = [`id: ${message.senderId}`];
-  if (message.senderName) {
-    parts.push(`name: ${message.senderName}`);
-  }
-  if (message.senderPrincipalName) {
-    parts.push(`email: ${message.senderPrincipalName}`);
-  }
-  return `- SENDER: {${parts.join(", ")}}`;
-}
-
-function formatTeamsContextMessage(
-  message: TeamsContextMessage,
-  relativeIndex: number,
-): string {
-  const parts = [
-    "---",
-    "",
-    `- RELATIVE_INDEX: ${relativeIndex}`,
-    formatTeamsSenderBlock(message),
-    "",
-    message.text,
-  ];
-  if (message.files.length > 0) {
-    parts.push(...message.files.map(formatTeamsFileForContext));
-  }
-  return parts.join("\n");
-}
-
-const TEAMS_CONTEXT_PREAMBLE = [
-  "The messages below are from a Microsoft Teams conversation. When responding:",
-  "- Messages closer to RELATIVE_INDEX 0 are more recent; prioritize them.",
-].join("\n");
-
 function formatTeamsThreadContext(
   messages: readonly TeamsContextMessage[],
 ): string {
-  return formatTeamsContext("# Microsoft Teams Thread Context", messages);
+  return formatTeamsContext("thread", messages);
 }
 
 function formatRecentTeamsChannelContext(
   messages: readonly TeamsContextMessage[],
 ): string {
-  return formatTeamsContext("# Recent Channel Messages", messages);
+  return formatTeamsContext("channel", messages);
 }
 
 function formatTeamsContext(
-  header: string,
+  contextType: "thread" | "channel",
   messages: readonly TeamsContextMessage[],
 ): string {
-  if (messages.length === 0) {
-    return "";
-  }
-
-  const totalMessages = messages.length;
-  const formattedMessages = messages.map((message, index) => {
-    return formatTeamsContextMessage(message, index - totalMessages);
+  return formatConversationContext({
+    integration: "Microsoft Teams",
+    contextType,
+    messages: messages.map((message) => {
+      return {
+        sender: {
+          id: message.senderId,
+          name: message.senderName ?? undefined,
+          email: message.senderPrincipalName ?? undefined,
+        },
+        text: message.text,
+        files: message.files.map(formatTeamsFileForContext),
+      };
+    }),
   });
-  return `${header}\n\n${TEAMS_CONTEXT_PREAMBLE}\n\n${formattedMessages.join(
-    "\n\n",
-  )}\n\n---`;
 }
 
 function formattedTeamsContext(
@@ -1281,52 +1172,41 @@ const persistTeamsChatMessage$ = command(
       ),
     });
     const chatEventId = teamsChatMessageId(args.activity, args.connection.id);
-    const enqueuedModel = await set(
-      resolveEnqueuedChatInputModel$,
+    const eventId = await set(
+      resolveAndEnqueueIntegrationChatInput$,
       {
-        threadId: route.chatThreadId,
         orgId: args.installation.executionOrgId,
         userId: args.connection.userId,
-      },
-      signal,
-    );
-    const values = {
-      id: chatEventId,
-      chatThreadId: route.chatThreadId,
-      eventType: "input.prompt",
-      modelSelection: enqueuedModel.modelSelection,
-      userMessage: createUserMessageDocument({
-        text: [
-          args.activity.text,
-          ...args.promptFiles
-            .filter((file) => {
-              return !readyIntegrationInputAsset(assets, file.fileId);
-            })
-            .map(formatTeamsFileForContext),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        files: integrationInputMessageFiles(assets),
-        nonContentPart: createChatEventSourcePart({
-          kind: "teams",
-          tenantId: launchContext.tenantId,
-          channelId: launchContext.channelId,
-          activityId: launchContext.activityId,
-          conversationId: launchContext.conversationId,
-          conversationType: launchContext.conversationType,
-          botId: args.installation.botId,
-        }),
-      }),
-      runId: null,
-      teamsContext: launchContext,
-      createdAt: currentTime,
-    } as const;
-    const eventId = await set(
-      enqueueIntegrationChatInput$,
-      {
-        orgId: args.installation.executionOrgId,
-        input: values,
-        threadModelReplacement: enqueuedModel.threadModelReplacement,
+        input: {
+          id: chatEventId,
+          chatThreadId: route.chatThreadId,
+          eventType: "input.prompt",
+          userMessage: createUserMessageDocument({
+            text: [
+              args.activity.text,
+              ...args.promptFiles
+                .filter((file) => {
+                  return !readyIntegrationInputAsset(assets, file.fileId);
+                })
+                .map(formatTeamsFileForContext),
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+            files: integrationInputMessageFiles(assets),
+            nonContentPart: createChatEventSourcePart({
+              kind: "teams",
+              tenantId: launchContext.tenantId,
+              channelId: launchContext.channelId,
+              activityId: launchContext.activityId,
+              conversationId: launchContext.conversationId,
+              conversationType: launchContext.conversationType,
+              botId: args.installation.botId,
+            }),
+          }),
+          runId: null,
+          teamsContext: launchContext,
+          createdAt: currentTime,
+        },
       },
       signal,
     );
@@ -1343,10 +1223,9 @@ const replyTeamsChatQueueWait$ = command(
   async (
     _,
     activity: TeamsMessageActivity,
-    reason: ChatQueueWaitReason,
+    notice: string | null,
     signal: AbortSignal,
   ): Promise<void> => {
-    const notice = chatQueueWaitNotice(reason);
     if (!notice) {
       return;
     }
@@ -1409,89 +1288,24 @@ const runAgentForTeams$ = command(
       return { kind: "ignored" };
     }
 
-    waitUntil(
-      (async () => {
-        const picked = await settle(
-          set(
-            pickEnqueuedChatThread$,
-            {
-              orgId: args.installation.executionOrgId,
-              chatThreadId: persisted.chatThreadId,
-            },
-            signal,
-          ),
-        );
-        await set(
-          touchNativeChatThread$,
-          {
-            chatThreadId: persisted.chatThreadId,
-            createdAt: new Date(args.apiStartTime),
-            eventId: persisted.chatEventId,
-          },
-          signal,
-        );
-        await publishThreadListChangedSafely({
-          userId: args.connection.userId,
-          orgId: args.installation.executionOrgId,
-        });
-        waitUntil(
-          set(
-            projectCommittedChatThreadSearch$,
-            {
-              userId: args.connection.userId,
-              orgId: args.installation.executionOrgId,
-              threadId: persisted.chatThreadId,
-            },
-            signal,
-          ),
-        );
-        await set(
-          publishChatThreadMessageCreated$,
-          {
-            userId: args.connection.userId,
-            orgId: args.installation.executionOrgId,
-            threadId: persisted.chatThreadId,
-          },
-          signal,
-        );
-        const noticed = await settle(
-          (async () => {
-            const pick = await set(
-              enqueuedChatQueueWaitReason$,
-              {
-                orgId: args.installation.executionOrgId,
-                chatThreadId: persisted.chatThreadId,
-                eventId: persisted.chatEventId,
-              },
-              signal,
-            );
-            await set(
-              replyTeamsChatQueueWait$,
-              args.activity,
-              pick.reason,
-              signal,
-            );
-          })(),
-        );
-        if (!picked.ok && !noticed.ok) {
-          throw new AggregateError(
-            [picked.error, noticed.error],
-            "Enqueued chat thread pick and wait notice failed",
-          );
-        }
-        if (!picked.ok) {
-          throw picked.error;
-        }
-        if (!noticed.ok) {
-          throw noticed.error;
-        }
-      })(),
-    );
-    waitUntil(
-      set(notifyRunningChatRunOfPendingInput$, persisted.chatThreadId, signal),
+    set(
+      scheduleTeamsChannelChat$,
+      {
+        orgId: args.installation.executionOrgId,
+        userId: args.connection.userId,
+        chatThreadId: persisted.chatThreadId,
+        createdAt: new Date(args.apiStartTime),
+        eventId: persisted.chatEventId,
+        waitPayload: args.activity,
+      },
+      signal,
     );
     return { kind: "accepted" };
   },
+);
+
+const scheduleTeamsChannelChat$ = createEnqueuedChannelChatScheduler(
+  replyTeamsChatQueueWait$,
 );
 
 function connectNotice(
