@@ -204,7 +204,7 @@ internal fun SessionRoot(
             ) {
                 val presentation = rememberWorkspacePresentationState()
                 val actionCards = ready?.actionCards ?: opened?.actionCards
-                val connectorConversation = actionCards?.connectorConversation
+                val connectorAuthorizations = actionCards?.connectors?.authorization
                 val mailDrafts = actionCards?.mailDrafts
                 val workspaceContent: @Composable () -> Unit = {
                     if (ready != null) WorkspaceRealtimeLifecycle(ready.chats.updates)
@@ -389,8 +389,8 @@ internal fun SessionRoot(
                         LocalConversationActionCards provides actionCards,
                     ) {
                         presentation.SaveableStateProvider("workspace", workspaceContent)
-                        if (connectorConversation != null) {
-                            ConnectorConversationAuthorizationHost(connectorConversation)
+                        if (connectorAuthorizations != null) {
+                            ConnectorConversationAuthorizationHost(connectorAuthorizations)
                         }
                         if (mailDrafts != null) MailReconnectAuthorizationHost(mailDrafts)
                     }

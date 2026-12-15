@@ -437,8 +437,8 @@ class ConversationActionCardsTest {
 
                     val cards = ConversationActionCards.forTesting { scope ->
                         ConversationActionCardStores(
-                            connectorConversation =
-                                ConnectorConversationModel(
+                            connectors =
+                                ConnectorCardStores(
                                     connectorApi.service,
                                     TestChatComposerService(),
                                     overlay,
@@ -459,7 +459,7 @@ class ConversationActionCardsTest {
                     store.put("cards", cards)
                     jobs += checkNotNull(cards.viewModelScope.coroutineContext[Job])
 
-                    val connectorCards = checkNotNull(cards.connectorConversation)
+                    val connectorCards = checkNotNull(cards.connectors?.authorization)
                     val authId = "auth-card"
                     connectorCards.activate(
                         authId,
@@ -470,17 +470,17 @@ class ConversationActionCardsTest {
                         ),
                     )
                     val ready =
-                        connectorCards.state.first {
-                            it.entries[authId]?.phase == ConnectorConversationModel.Phase.Ready
+                        connectorCards.entries.first {
+                            it[authId]?.phase == ConnectorCardPhase.Ready
                         }
                     connectorCards.openAuthorization(
                         authId,
-                        ready.entries.getValue(authId).account,
+                        ready.getValue(authId).account,
                     )
-                    connectorCards.state.first { it.authorizing?.entryId == authId }
+                    connectorCards.authorizing.first { it?.entryId == authId }
 
                     cards.dismissHostOverlays()
-                    assertNull(connectorCards.state.value.authorizing)
+                    assertNull(connectorCards.authorizing.value)
 
                     val mailDrafts = checkNotNull(cards.mailDrafts)
                     mailDrafts.activate(listOf(firstMailId))

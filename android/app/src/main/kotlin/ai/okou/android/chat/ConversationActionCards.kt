@@ -3,18 +3,56 @@ package ai.okou.android.chat
 import ai.okou.android.api.ApiFailure
 import ai.okou.android.auth.WorkspaceFeatureSwitches
 import ai.okou.android.auth.WorkspaceSession
+import ai.okou.android.connectors.ConnectorService
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
+internal class ConnectorCardStores(
+    service: ConnectorService,
+    composer: ChatComposerService,
+    overlayAuthorization: ConversationConnectorAuthorization,
+    onAccepted: (String) -> Unit,
+    onSessionFailure: (ApiFailure) -> Unit,
+    scope: CoroutineScope,
+    onConnectorChanged: (String, String?) -> Unit = { _, _ -> },
+    history: StateFlow<ConversationUiState>? = null,
+    clock: Clock = Clock.System,
+    permissionInvalidations: Flow<ConnectorPermissionInvalidation> = emptyFlow(),
+    onPermissionsChanged: (String) -> Unit = {},
+    monotonicClock: TimeSource = TimeSource.Monotonic,
+) {
+    private val session =
+        ConnectorCardSession(composer, onAccepted, onSessionFailure, scope, history)
+    val policy =
+        ConnectorPolicyApprovalStore(
+            service,
+            session,
+            onConnectorChanged,
+            clock,
+            permissionInvalidations,
+            onPermissionsChanged,
+        )
+    val authorization =
+        ConnectorAuthorizationCardStore(
+            service,
+            overlayAuthorization,
+            session,
+            policy::refreshCustomMembers,
+            monotonicClock,
+        )
+}
+
 internal data class ConversationActionCardStores(
     val remoteDeviceActions: RemoteDeviceActionModel? = null,
-    val connectorConversation: ConnectorConversationModel? = null,
+    val connectors: ConnectorCardStores? = null,
     val browserAuthorizations: BrowserAuthorizationModel? = null,
     val codexResets: CodexResetModel? = null,
     val conversationHandoffs: ConversationHandoffModel? = null,
@@ -40,8 +78,8 @@ private constructor(
     val remoteDeviceActions: RemoteDeviceActionModel?
         get() = stores.remoteDeviceActions
 
-    val connectorConversation: ConnectorConversationModel?
-        get() = stores.connectorConversation
+    internal val connectors: ConnectorCardStores?
+        get() = stores.connectors
 
     val browserAuthorizations: BrowserAuthorizationModel?
         get() = stores.browserAuthorizations
@@ -73,7 +111,8 @@ private constructor(
 
     internal fun onChatChanges(changes: ChatChanges) {
         remoteDeviceActions?.onChatChanges(changes)
-        connectorConversation?.onChatChanges(changes)
+        connectors?.authorization?.onChatChanges(changes)
+        connectors?.policy?.onChatChanges(changes)
         browserAuthorizations?.onChatChanges(changes)
         codexResets?.onChatChanges(changes)
         conversationHandoffs?.onChatChanges(changes)
@@ -85,7 +124,7 @@ private constructor(
     }
 
     internal fun dismissHostOverlays() {
-        connectorConversation?.hideAuthorizationForNavigation()
+        connectors?.authorization?.hideAuthorizationForNavigation()
         mailDrafts?.hideReconnect()
         browserUserActions?.dismissEditorForNavigation()
         elicitationActions?.dismissEditorForNavigation()
@@ -123,9 +162,9 @@ private constructor(
                                 history = history,
                             )
                         },
-                    connectorConversation =
+                    connectors =
                         owner.connectors?.let { service ->
-                            ConnectorConversationModel(
+                            ConnectorCardStores(
                                 service,
                                 owner,
                                 checkNotNull(overlayAuthorization),
