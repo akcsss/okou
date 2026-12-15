@@ -225,46 +225,22 @@ const readProviderUsage$ = command(
     }
 
     if (account.type === "codex-oauth-token") {
-      const useEphemeral = isFeatureEnabled(
+      const owner = { orgId: account.orgId, userId: account.userId };
+      const expiry = isFeatureEnabled(
         FeatureSwitchKey.EphemeralSubscriptionUsage,
         args.featureSwitchContext,
-      );
-      if (useEphemeral) {
-        const expiry = prepareCodexEphemeralResetCreditExpiry(
-          { orgId: account.orgId, userId: account.userId },
-          account,
-        );
-        const bundle = await set(
-          resolveCurrentPersonalSubscriptionBundleForApi$,
-          credentialRequest(args, "CHATGPT_ACCESS_TOKEN"),
-          signal,
-        );
-        if (bundle.status === "unavailable") {
-          return null;
-        }
-        const accountId = bundle.values.get("CHATGPT_ACCOUNT_ID");
-        const accessToken = bundle.values.get("CHATGPT_ACCESS_TOKEN");
-        if (!accountId || !accessToken) {
-          return null;
-        }
-        return await set(
-          readCodexEphemeralUsage$,
-          {
-            accessToken,
-            accountId,
-            idToken: bundle.values.get("CHATGPT_ID_TOKEN"),
-            expiry,
-            runnerTargets: args.codexRunnerTargets,
-            metrics: args.metrics,
-          },
-          signal,
-        );
-      }
-
-      const readResetCreditExpiry = prepareCodexResetCreditExpiryRead(
-        { orgId: account.orgId, userId: account.userId },
-        account,
-      );
+      )
+        ? ({
+            mode: "ephemeral",
+            tracker: prepareCodexEphemeralResetCreditExpiry(owner, account),
+          } as const)
+        : ({
+            mode: "direct",
+            readResetCreditExpiry: prepareCodexResetCreditExpiryRead(
+              owner,
+              account,
+            ),
+          } as const);
       const bundle = await set(
         resolveCurrentPersonalSubscriptionBundleForApi$,
         credentialRequest(args, "CHATGPT_ACCESS_TOKEN"),
@@ -278,12 +254,27 @@ const readProviderUsage$ = command(
       if (!accountId || !accessToken) {
         return null;
       }
+      const idToken = bundle.values.get("CHATGPT_ID_TOKEN");
+      if (expiry.mode === "ephemeral") {
+        return await set(
+          readCodexEphemeralUsage$,
+          {
+            accessToken,
+            accountId,
+            idToken,
+            expiry: expiry.tracker,
+            runnerTargets: args.codexRunnerTargets,
+            metrics: args.metrics,
+          },
+          signal,
+        );
+      }
       return await fetchCodexUsageMetadata(
         {
           accessToken,
           accountId,
-          idToken: bundle.values.get("CHATGPT_ID_TOKEN"),
-          readResetCreditExpiry,
+          idToken,
+          readResetCreditExpiry: expiry.readResetCreditExpiry,
         },
         signal,
       );
