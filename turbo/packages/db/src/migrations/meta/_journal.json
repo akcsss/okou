@@ -4978,6 +4978,13 @@
       "when": 1797517051766,
       "tag": "1789_retire_phone_use",
       "breakpoints": true
+    },
+    {
+      "idx": 1790,
+      "version": "7",
+      "when": 1797522351550,
+      "tag": "1790_add_chat_thread_session_hashes",
+      "breakpoints": true
     }
   ]
 }
