@@ -715,11 +715,11 @@ internal fun WorkspaceNavigationEffects(
             state.pendingComposerEntry = null
         }
     }
-    LaunchedEffect(pendingAppEntry?.request?.id, composer, chats, listOwner) {
+    LaunchedEffect(pendingAppEntry?.request?.id, composer, chats, state.workspaceReady) {
         val entry = pendingAppEntry ?: return@LaunchedEffect
         when (val action = entry.request.action) {
             AppEntryAction.Search -> {
-                if (listOwner == null) return@LaunchedEffect
+                if (chats == null) return@LaunchedEffect
                 if (entry.consume() == null) return@LaunchedEffect
                 actions.dismissOverlaysForDeepLink()
                 actions.openSearch()
@@ -730,6 +730,9 @@ internal fun WorkspaceNavigationEffects(
             AppEntryAction.PickPhotos,
             AppEntryAction.PickFiles -> {
                 val activeComposer = composer ?: return@LaunchedEffect
+                val ready =
+                    if (action == AppEntryAction.NewChat) chats != null else state.workspaceReady
+                if (!ready) return@LaunchedEffect
                 activeComposer.uiState.first { it.journal != null }
                 val consumed = entry.consume() ?: return@LaunchedEffect
                 platform.cancelNotificationRouting()
