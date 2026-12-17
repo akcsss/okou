@@ -2539,23 +2539,38 @@ internal fun OkouApp(
     val forkSource = actionableThread?.takeIf {
         workspaceReady && draftsLoaded && activeShare == null
     }
+    val voicePlayback =
+        remember(composer, workspaceReady) {
+            if (workspaceReady)
+                composer?.voiceService?.let {
+                    VoicePlayback(
+                        it,
+                        composer.workspaceStorageKey,
+                        authorized = composer::isVoiceAuthorized,
+                        onSessionFailure = composer::reportVoiceFailure,
+                    )
+                }
+            else null
+        }
     if (composer != null) {
-        ConversationForkHost(
-            composer,
-            forkSource?.takeIf { it.id == visibleConversationId },
-            projects,
-            defaultModel,
-            attachmentPicker,
-            chatArtifacts?.inlineImages,
-            conversationSnackbar,
-        ) { created ->
-            val latest = listState.value
-            val confirmed = latest.threads.firstOrNull { it.id == created && it.hidden != true }
-            if (confirmed != null) openChat(confirmed)
-            else
-                latest.acceptedNewChats
-                    .firstOrNull { it.threadId == created }
-                    ?.let(::openProvisionalChat)
+        CompositionLocalProvider(LocalVoicePlayback provides voicePlayback) {
+            ConversationForkHost(
+                composer,
+                forkSource?.takeIf { it.id == visibleConversationId },
+                projects,
+                defaultModel,
+                attachmentPicker,
+                chatArtifacts?.inlineImages,
+                conversationSnackbar,
+            ) { created ->
+                val latest = listState.value
+                val confirmed = latest.threads.firstOrNull { it.id == created && it.hidden != true }
+                if (confirmed != null) openChat(confirmed)
+                else
+                    latest.acceptedNewChats
+                        .firstOrNull { it.threadId == created }
+                        ?.let(::openProvisionalChat)
+            }
         }
     }
     DisposableEffect(composer, firstSendFeedbackTarget) {
@@ -5370,19 +5385,6 @@ internal fun OkouApp(
                     MarkdownHtmlPreviewHost { startChatWebView(renderContext) }
                 }
             } else null
-        val voicePlayback =
-            remember(composer, workspaceReady) {
-                if (workspaceReady)
-                    composer?.voiceService?.let {
-                        VoicePlayback(
-                            it,
-                            composer.workspaceStorageKey,
-                            authorized = composer::isVoiceAuthorized,
-                            onSessionFailure = composer::reportVoiceFailure,
-                        )
-                    }
-                else null
-            }
         CompositionLocalProvider(
             LocalConversationMermaidRenderer provides mermaidRenderer,
             LocalMarkdownHtmlPreview provides markdownHtmlPreview,
