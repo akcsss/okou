@@ -71,6 +71,14 @@ internal abstract class ChatComposerModelTestFixture {
         WorkspaceIdentity("https://api.example/", "user-a", "session-a", "org-a")
     protected val existing = ComposerTarget(threadId = CHAT_PERSONAL)
 
+    // Simulate an immediate picker result through the same draft binding as the system picker.
+    protected fun ChatComposerModel.addAttachments(
+        draftKey: String,
+        source: String,
+        uris: List<Uri>,
+        replacing: String? = null,
+    ) = addAttachments(draftInput(draftKey, source), uris, replacing)
+
     protected class Service : ChatComposerService {
         override var attachmentService: ChatAttachmentService? = null
         val requests = mutableListOf<SendRequestVariant1>()
@@ -743,14 +751,15 @@ internal class ChatComposerSendModelTest : ChatComposerModelTestFixture() {
             val model = create(false, identity)
             model.open(existing)
             advanceUntilIdle()
-            model.addAttachments(DraftInput(existing.key), emptyList(), replacing = oversized.key)
+            model.addAttachments(existing.key, existing.key, emptyList(), replacing = oversized.key)
             assertEquals(listOf(oversized, ready), model.uiState.value.attachments(existing))
 
             val replacement = Uri.parse("content://test-attachment/replacement.txt")
             shadowOf(store.contentResolver)
                 .registerInputStream(replacement, "notes".byteInputStream())
             model.addAttachments(
-                DraftInput(existing.key),
+                existing.key,
+                existing.key,
                 listOf(replacement),
                 replacing = oversized.key,
             )
@@ -848,9 +857,9 @@ internal class ChatComposerSendModelTest : ChatComposerModelTestFixture() {
             advanceUntilIdle()
 
             gate.holdNextRead = true
-            model.addAttachments(DraftInput(existing.key), listOf(first))
+            model.addAttachments(existing.key, existing.key, listOf(first))
             try {
-                model.addAttachments(DraftInput(existing.key), listOf(second))
+                model.addAttachments(existing.key, existing.key, listOf(second))
                 runCurrent()
                 assertTrue(model.uiState.value.attachments(existing).isEmpty())
                 assertFalse(model.uiState.value.canSend(existing))
@@ -905,7 +914,7 @@ internal class ChatComposerSendModelTest : ChatComposerModelTestFixture() {
                         override fun read(): Int = throw IOException("The file is unreadable")
                     },
                 )
-            model.addAttachments(DraftInput(existing.key), listOf(selection))
+            model.addAttachments(existing.key, existing.key, listOf(selection))
             assertFalse(model.uiState.value.canSend(existing))
             assertTrue(model.uiState.value.canSend(other))
             model.send(existing)
