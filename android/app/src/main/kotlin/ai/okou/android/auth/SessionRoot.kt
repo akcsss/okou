@@ -29,6 +29,9 @@ import ai.okou.android.chat.WorkspaceRealtimeLifecycle
 import ai.okou.android.chat.rememberChatCameraCapture
 import ai.okou.android.core.ui.R as UiR
 import ai.okou.android.currentWindowSizeDp
+import ai.okou.android.entry.AppEntryAction
+import ai.okou.android.entry.AppEntryInbox
+import ai.okou.android.entry.WorkspaceAppEntry
 import ai.okou.android.entryBrandNameStyle
 import ai.okou.android.entrySpacing
 import ai.okou.android.entryTopPadding
@@ -133,6 +136,7 @@ internal fun SessionRoot(
     incomingShare: IncomingShare? = null,
     consumeIncomingShare: (String) -> IncomingShare? = { null },
     notificationTaps: NotificationTapInbox? = null,
+    appEntries: AppEntryInbox? = null,
     notificationSwitchFailureId: String? = null,
     dismissNotificationSwitchFailure: (String) -> Unit = {},
     dismissHostOverlays: () -> Unit = {},
@@ -253,6 +257,20 @@ internal fun SessionRoot(
                             destination?.let { WorkspaceNotificationTap(it, inbox) }
                         }
                     }
+                    val pendingAppEntry = appEntries?.let { inbox ->
+                        val request =
+                            inbox.pending.collectAsStateWithLifecycle().value?.takeIf { entry ->
+                                startupRecovery == null &&
+                                    workspaceSwitch?.failed != false &&
+                                    when (val action = entry.action) {
+                                        is AppEntryAction.OpenChat ->
+                                            action.userId == identity.userId &&
+                                                action.workspaceId == identity.workspaceId
+                                        else -> true
+                                    }
+                            }
+                        remember(inbox, request) { request?.let { WorkspaceAppEntry(it, inbox) } }
+                    }
                     OkouApp(
                         ready?.chats ?: opened?.chats,
                         activeComposer,
@@ -368,6 +386,7 @@ internal fun SessionRoot(
                             },
                         consumeIncomingShare = consumeIncomingShare,
                         pendingNotification = pendingNotification,
+                        pendingAppEntry = pendingAppEntry,
                         dismissHostOverlays = {
                             avatarDismissToken++
                             actionCards?.dismissOverlays()

@@ -40,6 +40,7 @@ import ai.okou.android.connectors.ConnectorModel
 import ai.okou.android.connectors.ConnectorUiState
 import ai.okou.android.connectors.rememberConnectorPermissionTime
 import ai.okou.android.core.ui.R as UiR
+import ai.okou.android.entry.PendingComposerEntry
 import ai.okou.android.foryou.ForYouModel
 import ai.okou.android.foryou.ForYouState
 import ai.okou.android.preferences.MemberPreferencesModel
@@ -436,6 +437,7 @@ internal class WorkspaceState(
     var directPermissionTime by mutableStateOf<Instant?>(null)
     var draftPreviewVisit by mutableStateOf<ChatDraftPreviewVisit?>(null)
     var retainedCodeVisit by mutableStateOf<ConversationCodeVisit?>(null)
+    var pendingComposerEntry by mutableStateOf<PendingComposerEntry?>(null)
 
     val actions = WorkspaceNavigationActions(this)
 
@@ -1095,6 +1097,7 @@ internal data class WorkspaceFrameSnapshot(
     val connectorReturnFocus: DirectoryReturnFocus,
     val artifactSaveLauncher: ActivityResultLauncher<Intent>?,
     val listUndoFocus: DirectoryReturnFocus,
+    val pendingComposerEntry: PendingComposerEntry?,
 )
 
 internal fun snapshotWorkspaceFrame(
@@ -1163,4 +1166,5 @@ internal fun snapshotWorkspaceFrame(
         connectorReturnFocus = state.chrome.connectorReturnFocus,
         artifactSaveLauncher = state.chrome.artifactSaveLauncher,
         listUndoFocus = state.chrome.listUndoFocus,
+        pendingComposerEntry = state.pendingComposerEntry,
     )

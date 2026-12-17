@@ -1063,6 +1063,7 @@ internal class WorkspaceNavigationActions(private val state: WorkspaceState) {
         models.composer?.replyFork?.let { models.composer?.closeFork(it) }
         chrome.shareEpoch++
         chrome.composerOverlayDismiss++
+        state.pendingComposerEntry = null
         state.navigation = dismissOverlaysNavigation(state.navigation)
     }
 

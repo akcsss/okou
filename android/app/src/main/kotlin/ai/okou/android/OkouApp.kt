@@ -18,6 +18,8 @@ import ai.okou.android.chat.rememberChatAttachmentPicker
 import ai.okou.android.chat.rememberChatCameraCapture
 import ai.okou.android.chat.rememberConversationFullCode
 import ai.okou.android.connectors.ConnectorModel
+import ai.okou.android.entry.WorkspaceAppEntry
+import ai.okou.android.entry.targetsNewChat
 import ai.okou.android.foryou.ForYouModel
 import ai.okou.android.preferences.MemberPreferencesModel
 import ai.okou.android.push.WorkspaceNotificationTap
@@ -89,6 +91,7 @@ internal fun OkouApp(
     actionUserId: String? = null,
     workspaceName: String? = null,
     pendingNotification: WorkspaceNotificationTap? = null,
+    pendingAppEntry: WorkspaceAppEntry? = null,
     dismissHostOverlays: () -> Unit = {},
     cameraCapture: ChatCameraCapture? = null,
     onWorkspaceApplied: (() -> Unit)? = null,
@@ -134,7 +137,11 @@ internal fun OkouApp(
     val renderContext = LocalContext.current.applicationContext
     val mermaidRenderer = remember(renderContext) { ConversationMermaidRenderer(renderContext) }
     val latestPendingNotification by rememberUpdatedState(pendingNotification)
-    val cancelNotificationRouting: () -> Unit = { latestPendingNotification?.cancel() }
+    val latestPendingAppEntry by rememberUpdatedState(pendingAppEntry)
+    val cancelNotificationRouting: () -> Unit = {
+        latestPendingNotification?.cancel()
+        latestPendingAppEntry?.cancel()
+    }
 
     val models =
         WorkspaceModels(
@@ -176,9 +183,14 @@ internal fun OkouApp(
             attachmentPicker = attachmentPicker,
             updateToolbarAction = updateToolbarAction,
             initialTarget =
-                if (incomingShare != null) WorkspaceTarget.NewChat(null) else WorkspaceTarget.List,
+                if (
+                    incomingShare != null ||
+                        pendingAppEntry?.request?.action?.targetsNewChat == true
+                )
+                    WorkspaceTarget.NewChat(null)
+                else WorkspaceTarget.List,
             workspaceReady = workspaceReady,
-            hasPendingNotification = pendingNotification != null,
+            hasPendingNotification = pendingNotification != null || pendingAppEntry != null,
             workflowDirectoryReadAnnouncements = workflowDirectoryReadAnnouncements,
             workflowDetailReadAnnouncements = workflowDetailReadAnnouncements,
             dismissHostOverlays = dismissHostOverlays,
@@ -211,6 +223,7 @@ internal fun OkouApp(
                 incomingShare = incomingShare,
                 consumeIncomingShare = consumeIncomingShare,
                 pendingNotification = pendingNotification,
+                pendingAppEntry = pendingAppEntry,
                 onWorkspaceApplied = onWorkspaceApplied,
             )
         }
@@ -237,6 +250,7 @@ private fun WorkspaceContentHost(
     incomingShare: IncomingShare?,
     consumeIncomingShare: (String) -> IncomingShare?,
     pendingNotification: WorkspaceNotificationTap?,
+    pendingAppEntry: WorkspaceAppEntry?,
     onWorkspaceApplied: (() -> Unit)?,
 ) {
     if (BuildConfig.DEBUG && onWorkspaceApplied != null) SideEffect(onWorkspaceApplied)
@@ -261,6 +275,7 @@ private fun WorkspaceContentHost(
         incomingShare = incomingShare,
         consumeIncomingShare = consumeIncomingShare,
         pendingNotification = pendingNotification,
+        pendingAppEntry = pendingAppEntry,
     )
     WorkspaceOverlayHost(state, session)
 
