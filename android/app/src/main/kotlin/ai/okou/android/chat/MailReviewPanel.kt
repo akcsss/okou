@@ -14,7 +14,9 @@ import ai.okou.android.WithButtonFocusOutline
 import ai.okou.android.api.generated.MailDraftBatch
 import ai.okou.android.api.generated.MailDraftBatchDraftsItem
 import ai.okou.android.api.generated.MailDraftBatchDraftsItemStatus
+import ai.okou.android.api.generated.MailReviewDraft
 import ai.okou.android.chat.MailDraftModel.BatchEntry
+import ai.okou.android.chat.MailDraftModel.BatchMemberReview
 import ai.okou.android.chat.MailDraftModel.Entry
 import ai.okou.android.chat.MailDraftModel.Error
 import ai.okou.android.connectors.ConnectorMark
@@ -260,6 +262,17 @@ internal fun MailReviewCard(
     val entry =
         if (model != null && single != null) observeMailDrafts(model, listOf(single.id))[single.id]
         else null
+    val retrying =
+        if (model != null && single != null) {
+            val retryingIds = model.retrying.collectAsStateWithLifecycle()
+            val isRetrying by
+                remember(retryingIds, single.id) {
+                    derivedStateOf { single.id in retryingIds.value }
+                }
+            isRetrying
+        } else false
+    val timeoutId =
+        if (single != null && entry?.error == Error.GmailReadTimeout) single.id else null
     if (model != null && (batchLink != null || !entry?.draft?.bounces.isNullOrEmpty())) {
         ObserveMailSwitches(model)
     }
@@ -303,7 +316,12 @@ internal fun MailReviewCard(
     val icon = model?.icons?.collectAsStateWithLifecycle()?.value?.get(provider)
     val title =
         if (batchLink != null) batch?.title ?: stringResource(R.string.mail_review_batch)
-        else entry?.draft?.subjectLabel() ?: stringResource(R.string.mail_review_draft)
+        else
+            entry?.draft?.subjectLabel()
+                ?: stringResource(
+                    if (timeoutId != null) R.string.mail_review_load_failed
+                    else R.string.mail_review_draft,
+                )
     ConversationResourceCard(
         modifier,
         contentModifier = Modifier.focusRequester(focus).testTag("mail-review-card"),
@@ -314,63 +332,93 @@ internal fun MailReviewCard(
                 else -> null
             },
     ) { cardContent ->
-        ConversationResourceCardHeader(
-            modifier = cardContent,
-            leading = {
-                if (icon == null)
-                    Icon(painterResource(UiR.drawable.okou_ic_mail), null, Modifier.size(20.dp))
-                else ConnectorMark(icon, 20.dp)
-            },
-            trailing = {
-                if (enabled)
-                    ConversationResourceCardTrailingIcon(UiR.drawable.okou_ic_chevron_right)
-            },
-        ) {
-            if (batchEntry == null && entry == null && !switchFailed) {
-                ConversationActionSkeleton(
-                    block.review,
-                    "mail-review-skeleton",
-                    loadingLabel = R.string.mail_review_loading,
-                    topPadding = 0.dp,
-                    lineStyle = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                ConversationResourceCardTitle(title)
-                if (batch != null) {
-                    val count = batch.drafts.size
-                    Text(
-                        pluralStringResource(R.plurals.mail_review_email_count, count, count),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                    MailBatchProgress(
-                        batch,
-                        MaterialTheme.typography.bodySmall,
-                        showBounces,
-                        onCard = true,
-                    )
-                } else if (batchLink != null) {
-                    Text(
-                        stringResource(R.string.mail_review_batch_read_failed),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+        val header: @Composable () -> Unit = {
+            ConversationResourceCardHeader(
+                modifier = cardContent,
+                leading = {
+                    if (icon == null)
+                        Icon(painterResource(UiR.drawable.okou_ic_mail), null, Modifier.size(20.dp))
+                    else ConnectorMark(icon, 20.dp)
+                },
+                trailing = {
+                    if (enabled)
+                        ConversationResourceCardTrailingIcon(UiR.drawable.okou_ic_chevron_right)
+                },
+            ) {
+                if (batchEntry == null && entry == null && !switchFailed) {
+                    ConversationActionSkeleton(
+                        block.review,
+                        "mail-review-skeleton",
+                        loadingLabel = R.string.mail_review_loading,
+                        topPadding = 0.dp,
+                        lineStyle = MaterialTheme.typography.bodySmall,
                     )
                 } else {
-                    entry?.draft?.let { draft ->
-                        MailRecipientSummary(draft)
+                    ConversationResourceCardTitle(title)
+                    if (batch != null) {
+                        val count = batch.drafts.size
+                        Text(
+                            pluralStringResource(R.plurals.mail_review_email_count, count, count),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        MailBatchProgress(
+                            batch,
+                            MaterialTheme.typography.bodySmall,
+                            showBounces,
+                            onCard = true,
+                        )
+                    } else if (batchLink != null) {
+                        Text(
+                            stringResource(R.string.mail_review_batch_read_failed),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    } else if (timeoutId != null) {
+                        entry?.draft?.let { draft -> MailRecipientSummary(draft) }
+                        Text(
+                            stringResource(
+                                if (retrying) R.string.mail_review_loading
+                                else R.string.mail_review_gmail_timeout,
+                            ),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    } else {
+                        entry?.draft?.let { draft -> MailRecipientSummary(draft) }
+                        val status = mailDraftStatusLabel(entry, showBounces)
+                        Text(
+                            stringResource(status),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall,
+                            color =
+                                if (mailDraftStatusIsError(status)) colors.error
+                                else colors.onSurfaceVariant,
+                        )
                     }
-                    val status = mailDraftStatusLabel(entry, showBounces)
-                    Text(
-                        stringResource(status),
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall,
-                        color =
-                            if (mailDraftStatusIsError(status)) colors.error
-                            else colors.onSurfaceVariant,
+                }
+            }
+        }
+        if (timeoutId != null && model != null && entry != null) {
+            Column(Modifier.fillMaxWidth()) {
+                header()
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    OkouActionButton(
+                        label = stringResource(R.string.retry),
+                        onClick = { model.retryTimedOutDraft(timeoutId) },
+                        enabled = !retrying && !entry.busy,
+                        retainDisabledFocus = true,
+                        modifier = Modifier.testTag("mail-review-timeout-retry"),
                     )
                 }
             }
+        } else {
+            header()
         }
     }
 }
@@ -426,10 +474,16 @@ private fun MailBatchProgress(
 }
 
 @Composable
-private fun mailRecipientSummaryText(draft: MailDraft): String? {
+private fun mailRecipientSummaryText(
+    to: List<String>,
+    cc: List<String>,
+    bcc: List<String>,
+    detailAvailable: Boolean,
+    needsReconnect: Boolean,
+): String? {
     val recipients =
-        if (draft.to.isNotEmpty()) listOf(R.string.mail_review_to to draft.to)
-        else listOf(R.string.mail_review_cc to draft.cc, R.string.mail_review_bcc to draft.bcc)
+        if (to.isNotEmpty()) listOf(R.string.mail_review_to to to)
+        else listOf(R.string.mail_review_cc to cc, R.string.mail_review_bcc to bcc)
     val labels = recipients.mapNotNull { (label, addresses) ->
         if (addresses.isEmpty()) return@mapNotNull null
         if (label == R.string.mail_review_to) {
@@ -451,11 +505,30 @@ private fun mailRecipientSummaryText(draft: MailDraft): String? {
     }
     return when {
         labels.isNotEmpty() -> labels.joinToString(" · ")
-        draft.detailAvailable && !draft.needsReconnect ->
-            stringResource(R.string.mail_review_no_recipients)
+        detailAvailable && !needsReconnect -> stringResource(R.string.mail_review_no_recipients)
         else -> null
     }
 }
+
+@Composable
+private fun mailRecipientSummaryText(draft: MailDraft): String? =
+    mailRecipientSummaryText(
+        draft.to,
+        draft.cc,
+        draft.bcc,
+        draft.detailAvailable,
+        draft.needsReconnect,
+    )
+
+@Composable
+private fun mailRecipientSummaryText(draft: MailReviewDraft): String? =
+    mailRecipientSummaryText(
+        draft.to,
+        draft.cc,
+        draft.bcc,
+        draft.detailAvailable,
+        draft.needsReconnect,
+    )
 
 @Composable
 private fun MailRecipientSummary(draft: MailDraft) {
@@ -519,6 +592,14 @@ internal fun MailReviewPanel(
     val memberById = remember(members) { members.associateBy { it.mailDraftId } }
     val allState = model.state.collectAsStateWithLifecycle()
     val checkingIds by model.checking.collectAsStateWithLifecycle()
+    val retryingIds by model.retrying.collectAsStateWithLifecycle()
+    val allBatchMemberReviews = model.batchMemberReviews.collectAsStateWithLifecycle()
+    val batchMemberReviews by
+        remember(allBatchMemberReviews, batchLink?.id) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                batchLink?.let { allBatchMemberReviews.value[it.id] }.orEmpty()
+            }
+        }
     val memberEntries by
         remember(allState, memberById) {
             derivedStateOf(structuralEqualityPolicy()) {
@@ -526,17 +607,34 @@ internal fun MailReviewPanel(
                 else allState.value.filterKeys { it in memberById }
             }
         }
+    val memberReviews by
+        remember(memberById, batchMemberReviews, memberEntries) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (memberById.isEmpty()) emptyMap()
+                else
+                    buildMap {
+                        for (mailId in memberById.keys) {
+                            val resolved =
+                                resolveBatchRowReview(
+                                    batchMemberReviews[mailId],
+                                    memberEntries[mailId],
+                                )
+                            if (resolved != null) put(mailId, resolved)
+                        }
+                    }
+            }
+        }
     val allCount = members.size
     val draftCount = members.count {
-        it.matchesFilter(MailBatchFilter.Drafts, memberEntries[it.mailDraftId])
+        it.matchesFilter(MailBatchFilter.Drafts, memberReviews[it.mailDraftId])
     }
     val sentCount = members.count {
-        it.matchesFilter(MailBatchFilter.Sent, memberEntries[it.mailDraftId])
+        it.matchesFilter(MailBatchFilter.Sent, memberReviews[it.mailDraftId])
     }
     val filteredMembers =
-        remember(members, filter, memberEntries) {
+        remember(members, filter, memberReviews) {
             if (filter == MailBatchFilter.All) members
-            else members.filter { it.matchesFilter(filter, memberEntries[it.mailDraftId]) }
+            else members.filter { it.matchesFilter(filter, memberReviews[it.mailDraftId]) }
         }
     val pageCount = (filteredMembers.size + MailBatchPageSize - 1) / MailBatchPageSize
     val page = requestedPage.coerceAtMost((pageCount - 1).coerceAtLeast(0))
@@ -552,19 +650,9 @@ internal fun MailReviewPanel(
     val id = selected
     val member = id?.let(memberById::get)
     val ids =
-        remember(review, pageMembers, member, selectedIds, memberById) {
+        remember(review, member) {
             if (batchLink == null) listOf(review.id)
-            else
-                buildList {
-                    for (row in pageMembers) {
-                        if (row.isAvailable) add(row.mailDraftId)
-                    }
-                    if (member != null && member.isAvailable) add(member.mailDraftId)
-                    for (selectedId in selectedIds) {
-                        if (memberById[selectedId]?.isAvailable == true) add(selectedId)
-                    }
-                }
-                    .distinct()
+            else listOfNotNull(member?.takeIf { it.isAvailable }?.mailDraftId)
         }
     val entries = observeMailDrafts(model, ids, reviewing = true)
     val batchActions by model.batchActions.collectAsStateWithLifecycle()
@@ -572,14 +660,14 @@ internal fun MailReviewPanel(
     val bulkBusy = bulkAction?.busy == true
     val bulkResult = bulkAction?.result
     val readyIds =
-        remember(members, memberEntries) {
+        remember(members, memberReviews) {
             members
                 .filter { row ->
-                    val item = memberEntries[row.mailDraftId]
+                    val item = memberReviews[row.mailDraftId]
                     row.isAvailable &&
                         item != null &&
                         item.canSend &&
-                        row.effectiveStatus(item.draft) == MailDraftStatus.DRAFT
+                        row.effectiveReviewStatus(item.summary) == MailDraftStatus.DRAFT
                 }
                 .mapTo(linkedSetOf()) { it.mailDraftId }
         }
@@ -756,7 +844,7 @@ internal fun MailReviewPanel(
                                             onClick = {
                                                 val snapshot =
                                                     effectiveSelectedIds.mapNotNull { mailId ->
-                                                        memberEntries[mailId]?.draft?.let {
+                                                        memberReviews[mailId]?.summary?.let {
                                                             mailId to it
                                                         }
                                                     }
@@ -776,7 +864,7 @@ internal fun MailReviewPanel(
                                             onClick = {
                                                 val snapshot =
                                                     effectiveSelectedIds.mapNotNull { mailId ->
-                                                        memberEntries[mailId]?.draft?.let {
+                                                        memberReviews[mailId]?.summary?.let {
                                                             mailId to it
                                                         }
                                                     }
@@ -836,12 +924,14 @@ internal fun MailReviewPanel(
                     if (detailId in ids) entries[detailId] else Entry(unavailable = true),
                 )
             val pageChecking = retainLivePageContent(pageInteractive, detailId in checkingIds)
+            val pageRetrying = retainLivePageContent(pageInteractive, detailId in retryingIds)
             MailDraftDetails(
                 model,
                 detailId,
                 pageEntry,
                 pageMember,
                 checking = pageChecking,
+                retrying = pageRetrying,
                 showBounces = switches.bounceEnabled,
                 reconnect = { model.openReconnect(detailId, it) },
                 reconnectEnabled =
@@ -1009,7 +1099,9 @@ internal fun MailReviewPanel(
                             members.isNotEmpty() &&
                             members.all { row ->
                                 val status =
-                                    row.effectiveStatus(memberEntries[row.mailDraftId]?.draft)
+                                    row.effectiveReviewStatus(
+                                        memberReviews[row.mailDraftId]?.summary,
+                                    )
                                 status == MailDraftStatus.SENT || status == MailDraftStatus.DELETED
                             }
                     MailReviewNotice(
@@ -1020,9 +1112,9 @@ internal fun MailReviewPanel(
                 for (rowMember in pageMembers) {
                     val mailId = rowMember.mailDraftId
                     key(mailId) {
-                        val item = entries[mailId]
+                        val item = memberReviews[mailId]
                         val available = rowMember.isAvailable && item?.unavailable != true
-                        val rowEffectiveStatus = rowMember.effectiveStatus(item?.draft)
+                        val rowEffectiveStatus = rowMember.effectiveReviewStatus(item?.summary)
                         val showCheckbox =
                             available &&
                                 rowEffectiveStatus != MailDraftStatus.SENT &&
@@ -1039,7 +1131,7 @@ internal fun MailReviewPanel(
                             }
                         }
                         val rowTitle =
-                            item?.draft?.subjectLabel()
+                            item?.summary?.subjectLabel()
                                 ?: stringResource(R.string.mail_review_draft)
                         val rowStatus =
                             mailBatchRowStatusLabel(item, switches.bounceEnabled, rowMember)
@@ -1137,11 +1229,12 @@ internal fun MailReviewPanel(
                 !bulkBusy &&
                     count > 0 &&
                     confirmation.drafts.all { (mailId, reviewed) ->
-                        val item = memberEntries[mailId]
+                        val item = memberReviews[mailId]
                         val currentMember = memberById[mailId]
                         item != null &&
-                            item.draft == reviewed &&
-                            currentMember.effectiveStatus(item.draft) == MailDraftStatus.DRAFT &&
+                            item.summary == reviewed &&
+                            currentMember.effectiveReviewStatus(item.summary) ==
+                                MailDraftStatus.DRAFT &&
                             if (confirmation.action == MailDraftModel.Write.Send) item.canSend
                             else item.canDelete
                     }
@@ -1260,6 +1353,7 @@ private fun MailDraftDetails(
     entry: Entry?,
     member: MailDraftBatchDraftsItem?,
     checking: Boolean,
+    retrying: Boolean,
     showBounces: Boolean,
     reconnect: (MailDraft) -> Unit,
     reconnectEnabled: Boolean,
@@ -1269,14 +1363,16 @@ private fun MailDraftDetails(
 ) {
     val draft = entry?.draft
     val unavailable = entry?.unavailable == true
+    val problem = entry?.error
+    val timedOut = problem == Error.GmailReadTimeout && !unavailable
     val status = mailDraftStatusLabel(entry, showBounces, member)
-    if (draft != null || unavailable || member != null) {
+    if (draft != null || unavailable || (member != null && !timedOut)) {
         MailReviewNotice(status, isError = mailDraftStatusIsError(status))
     }
-    val problem = entry?.error
     val error =
         when (problem) {
             Error.ReadFailed -> R.string.mail_review_read_failed
+            Error.GmailReadTimeout -> null
             Error.RateLimited -> R.string.mail_review_rate_limited
             Error.SendTemporarilyRejected -> R.string.mail_review_send_temporarily_rejected
             Error.ReviewChanged -> R.string.mail_review_changed
@@ -1290,6 +1386,25 @@ private fun MailDraftDetails(
     val unconfirmed = problem == Error.SendUnconfirmed || problem == Error.DeleteUnconfirmed
     if (error != null && (!unavailable || unconfirmed)) {
         MailReviewNotice(error, isError = problem == Error.WriteRejected)
+    }
+    if (timedOut) {
+        if (draft == null) {
+            Text(
+                stringResource(R.string.mail_review_load_failed),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        MailReviewNotice(
+            if (retrying) R.string.mail_review_loading else R.string.mail_review_gmail_timeout,
+        )
+        OkouActionButton(
+            label = stringResource(R.string.retry),
+            onClick = { model.retryTimedOutDraft(id) },
+            enabled = !retrying && entry?.busy != true,
+            retainDisabledFocus = true,
+            modifier = Modifier.testTag("mail-review-timeout-retry"),
+        )
     }
     if (
         !unavailable &&
@@ -1390,48 +1505,56 @@ private fun openMailDialer(context: Context, url: String): Boolean =
 
 private fun MailDraftBatchDraftsItem.matchesFilter(
     filter: MailBatchFilter,
-    entry: Entry?,
+    item: BatchMemberReview?,
 ): Boolean {
-    val effective = effectiveStatus(entry?.draft)
+    val effective = effectiveReviewStatus(item?.summary)
     return when (filter) {
         MailBatchFilter.All -> true
         MailBatchFilter.Drafts ->
-            isAvailable && entry?.unavailable != true && effective == MailDraftStatus.DRAFT
+            isAvailable && item?.unavailable != true && effective == MailDraftStatus.DRAFT
         MailBatchFilter.Sent ->
-            isAvailable && entry?.unavailable != true && effective == MailDraftStatus.SENT
+            isAvailable && item?.unavailable != true && effective == MailDraftStatus.SENT
     }
 }
 
 @StringRes
 private fun mailBatchRowStatusLabel(
-    entry: Entry?,
+    item: BatchMemberReview?,
     showBounces: Boolean,
     member: MailDraftBatchDraftsItem,
 ): Int {
-    val draft = entry?.draft
-    val status = member.effectiveStatus(draft)
+    val summary = item?.summary
+    val status = member.effectiveReviewStatus(summary)
     return when {
-        entry?.unavailable == true || !member.isAvailable -> R.string.mail_review_unavailable
-        entry?.writing == MailDraftModel.Write.Send -> R.string.mail_review_sending
-        entry?.writing == MailDraftModel.Write.Delete -> R.string.mail_review_deleting
+        item?.unavailable == true || !member.isAvailable -> R.string.mail_review_unavailable
+        item?.writing == MailDraftModel.Write.Send -> R.string.mail_review_sending
+        item?.writing == MailDraftModel.Write.Delete -> R.string.mail_review_deleting
+        item?.failed == true -> R.string.mail_review_read_failed
         status == null ->
-            if (entry == null) R.string.mail_review_loading else R.string.mail_review_read_failed
+            if (item == null) R.string.mail_review_loading else R.string.mail_review_read_failed
         showBounces &&
             status == MailDraftStatus.SENT &&
-            (member.bounced == true || !draft?.bounces.isNullOrEmpty()) ->
+            (member.bounced == true || !summary?.bounces.isNullOrEmpty()) ->
             R.string.mail_review_bounced
-        member.needsReconnect(draft) -> SettingsR.string.settings_account_reconnect
-        entry?.error == Error.SendUnconfirmed || entry?.error == Error.DeleteUnconfirmed ->
+        member.reviewNeedsReconnect(summary) -> SettingsR.string.settings_account_reconnect
+        item?.error == Error.SendUnconfirmed || item?.error == Error.DeleteUnconfirmed ->
             R.string.mail_review_batch_row_unconfirmed
-        status == MailDraftStatus.DRAFT && entry?.error == Error.RateLimited ->
+        status == MailDraftStatus.DRAFT && item?.error == Error.RateLimited ->
             R.string.mail_review_batch_row_rate_limited
-        status == MailDraftStatus.DRAFT && entry?.error == Error.WriteRejected ->
+        status == MailDraftStatus.DRAFT && item?.error == Error.WriteRejected ->
             R.string.mail_review_batch_row_failed
         status == MailDraftStatus.DRAFT &&
-            draft != null &&
-            draft.detailAvailable &&
-            !draft.hasRecipients() -> R.string.mail_review_no_recipients
-        else -> mailDraftStatusLabel(entry, showBounces, member)
+            summary != null &&
+            summary.detailAvailable &&
+            !summary.hasRecipients() -> R.string.mail_review_no_recipients
+        else ->
+            when (status) {
+                MailDraftStatus.DRAFT -> R.string.mail_review_draft_status
+                MailDraftStatus.QUEUED -> R.string.mail_review_queued
+                MailDraftStatus.SENDING -> R.string.mail_review_sending
+                MailDraftStatus.SENT -> R.string.mail_review_sent
+                MailDraftStatus.DELETED -> R.string.mail_review_deleted
+            }
     }
 }
 
@@ -1588,6 +1711,11 @@ private fun MailDetailField(label: Int, value: String) {
 
 @Composable
 private fun MailDraft.subjectLabel(): String = subject.ifBlank {
+    stringResource(R.string.mail_review_no_subject)
+}
+
+@Composable
+private fun MailReviewDraft.subjectLabel(): String = subject.ifBlank {
     stringResource(R.string.mail_review_no_subject)
 }
 
