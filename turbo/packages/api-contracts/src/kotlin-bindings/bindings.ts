@@ -150,6 +150,7 @@ export type KotlinApiDomain =
   | "connectors"
   | "push"
   | "remote-devices"
+  | "settings"
   | "workflows";
 
 export interface KotlinRouteBinding {
@@ -705,98 +706,116 @@ export const kotlinRouteBindings: readonly KotlinRouteBinding[] = [
     route: chatThreadDraftContract.sync,
   },
   {
+    domain: "settings",
     name: "userModels",
     response: "UserModels",
     route: modelsV2Contract.list,
   },
   {
+    domain: "settings",
     name: "updateDefaultModelPreference",
     request: "UpdateDefaultModelPreference",
     response: "DefaultModelPreference",
     route: userModelPreferenceContract.update,
   },
   {
+    domain: "settings",
     name: "updateImageModelPreference",
     request: "UpdateImageModelPreference",
     response: "DefaultModelPreference",
     route: userModelPreferenceContract.updateImageModel,
   },
   {
+    domain: "settings",
     name: "paidToolPreferences",
     response: "PaidToolPreferences",
     route: paidToolsContract.get,
   },
   {
+    domain: "settings",
     name: "updatePaidTool",
     request: "UpdatePaidTool",
     response: "PaidToolUpdate",
     route: paidToolsContract.update,
   },
   {
+    domain: "settings",
     name: "emailSubscription",
     response: "EmailSubscription",
     route: emailSubscriptionContract.get,
   },
   {
+    domain: "settings",
     name: "updateEmailSubscription",
     request: "UpdateEmailSubscriptionRequest",
     response: "EmailSubscriptionUpdate",
     route: emailSubscriptionContract.update,
   },
   {
+    domain: "settings",
     name: "featureSwitches",
     response: "FeatureSwitches",
     route: featureSwitchesContract.get,
   },
   {
+    domain: "settings",
     name: "enabledFeatureSwitches",
     response: "EnabledFeatureSwitches",
     route: featureSwitchesContract.enabled,
   },
   {
+    domain: "settings",
     name: "labFeatureSwitches",
     response: "LabFeatureSwitches",
     route: featureSwitchesContract.lab,
   },
   {
+    domain: "settings",
     name: "updateFeatureSwitches",
     request: "UpdateFeatureSwitchesRequest",
     response: "FeatureSwitches",
     route: featureSwitchesContract.update,
   },
   {
+    domain: "settings",
     name: "resetFeatureSwitches",
     response: "DeletedFeatureSwitches",
     route: featureSwitchesContract.delete,
   },
   {
+    domain: "settings",
     name: "morningBriefPreference",
     response: "MorningBriefPreference",
     route: morningBriefPreferenceContract.get,
   },
   {
+    domain: "settings",
     name: "updateMorningBriefPreference",
     request: "SetMorningBriefPreference",
     response: "MorningBriefPreference",
     route: morningBriefPreferenceContract.update,
   },
   {
+    domain: "settings",
     name: "proactiveSuggestionsPreference",
     response: "ProactiveSuggestionsPreference",
     route: proactiveSuggestionsContract.get,
   },
   {
+    domain: "settings",
     name: "updateProactiveSuggestionsWithFeed",
     request: "SetProactiveSuggestionsPreference",
     response: "ProactiveSuggestionsPreference",
     route: proactiveSuggestionsContract.updateWithFeed,
   },
   {
+    domain: "settings",
     name: "forYouSources",
     response: "ForYouSources",
     route: feedContract.sources,
   },
   {
+    domain: "settings",
     name: "updateForYouSources",
     request: "UpdateForYouSources",
     response: "ForYouSources",
@@ -832,16 +851,19 @@ export const kotlinRouteBindings: readonly KotlinRouteBinding[] = [
     route: chatThreadMetadataContract.get,
   },
   {
+    domain: "settings",
     name: "recoverySubscriptions",
     response: "RecoverySubscriptions",
     route: thirdPartySubscriptionsMainContract.list,
   },
   {
+    domain: "settings",
     name: "personalSubscription",
     response: "RecoverySubscriptionsSubscriptionsItem",
     route: personalSubscriptionsContract.get,
   },
   {
+    domain: "settings",
     name: "recoveryBilling",
     response: "RecoveryBilling",
     route: billingStatusContract.get,
@@ -859,22 +881,26 @@ export const kotlinRouteBindings: readonly KotlinRouteBinding[] = [
     route: walletUserContract.spendStatus,
   },
   {
+    domain: "settings",
     name: "usagePackCredits",
     response: "UsagePackCredits",
     route: billingUsagePackCreditsContract.get,
   },
   {
+    domain: "settings",
     name: "subscriptionTokenUsage",
     response: "UsageSubscriptionTokens",
     route: usageSubscriptionTokensContract.get,
   },
   {
+    domain: "settings",
     name: "activateModelAccount",
     request: "ActivateModelAccountRequest",
     response: "ActivatedModelAccount",
     route: personalModelProviderAccountsByIdContract.activate,
   },
   {
+    domain: "settings",
     name: "resetSubscription",
     request: "ResetSubscriptionRequest",
     response: "ResetSubscriptionResult",
@@ -962,11 +988,13 @@ export const kotlinRouteBindings: readonly KotlinRouteBinding[] = [
     route: onboardingStatusContract.getStatus,
   },
   {
+    domain: "settings",
     name: "personalInstructions",
     response: "PersonalInstructions",
     route: instructionsContract.get,
   },
   {
+    domain: "settings",
     name: "updatePersonalInstructions",
     response: "PersonalInstructions",
     request: "UpdateInstructionsRequest",
@@ -984,17 +1012,20 @@ export const kotlinRouteBindings: readonly KotlinRouteBinding[] = [
     route: platformRealtimeTokenContract.get,
   },
   {
+    domain: "settings",
     name: "preferences",
     response: "UserPreferences",
     route: userPreferencesContract.get,
   },
   {
+    domain: "settings",
     name: "initializePreferences",
     response: "UserPreferences",
     request: "InitializePreferencesRequest",
     route: userPreferencesContract.initialize,
   },
   {
+    domain: "settings",
     name: "updatePreferences",
     response: "UserPreferences",
     request: "UpdatePreferencesRequest",
@@ -1845,6 +1876,7 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "input",
   },
   {
+    domain: "settings",
     name: "UserModels",
     schema: modelsV2Contract.list.responses[200],
     readSchema: v2ModelsResponseSchema.extend({
@@ -1864,6 +1896,7 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "DefaultModelPreference",
     schema: userModelPreferenceContract.update.responses[200],
     readSchema: userModelPreferenceContract.update.responses[200]
@@ -1876,46 +1909,55 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UpdateDefaultModelPreference",
     schema: userModelPreferenceContract.update.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "UpdateImageModelPreference",
     schema: imageModelPreferenceSchema,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "PaidToolPreferences",
     schema: paidToolsContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UpdatePaidTool",
     schema: paidToolsContract.update.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "PaidToolUpdate",
     schema: paidToolsContract.update.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "EmailSubscription",
     schema: emailSubscriptionContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UpdateEmailSubscriptionRequest",
     schema: emailSubscriptionContract.update.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "EmailSubscriptionUpdate",
     schema: emailSubscriptionContract.update.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "FeatureSwitches",
     schema: featureSwitchesContract.get.responses[200],
     readSchema: featureSwitchesContract.get.responses[200].pick({
@@ -1924,51 +1966,61 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "EnabledFeatureSwitches",
     schema: featureSwitchesContract.enabled.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "LabFeatureSwitches",
     schema: featureSwitchesContract.lab.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UpdateFeatureSwitchesRequest",
     schema: featureSwitchesContract.update.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "DeletedFeatureSwitches",
     schema: featureSwitchesContract.delete.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "MorningBriefPreference",
     schema: morningBriefPreferenceContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "SetMorningBriefPreference",
     schema: morningBriefPreferenceContract.update.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "ProactiveSuggestionsPreference",
     schema: proactiveSuggestionsContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "SetProactiveSuggestionsPreference",
     schema: proactiveSuggestionsContract.updateWithFeed.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "ForYouSources",
     schema: feedContract.sources.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UpdateForYouSources",
     schema: feedContract.updateSources.body,
     direction: "input",
@@ -2053,6 +2105,7 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "RecoverySubscriptionsSubscriptionsItem",
     schema: personalSubscriptionsContract.get.responses[200],
     direction: "output",
@@ -2060,11 +2113,13 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     reusableOutput: true,
   },
   {
+    domain: "settings",
     name: "RecoverySubscriptions",
     schema: thirdPartySubscriptionsMainContract.list.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "RecoveryBilling",
     schema: billingStatusContract.get.responses[200],
     direction: "output",
@@ -2090,6 +2145,7 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UsagePackCredits",
     schema: billingUsagePackCreditsContract.get.responses[200],
     readSchema: billingUsagePackCreditsContract.get.responses[200].pick({
@@ -2100,16 +2156,19 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UsageSubscriptionTokens",
     schema: usageSubscriptionTokensContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "ActivateModelAccountRequest",
     schema: personalModelProviderAccountsByIdContract.activate.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "ActivatedModelAccount",
     schema: personalModelProviderAccountsByIdContract.activate.responses[200],
     readSchema:
@@ -2120,12 +2179,14 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "ResetSubscriptionRequest",
     schema:
       personalModelProviderAccountsByIdContract.resetSubscriptionUsage.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "ResetSubscriptionResult",
     schema:
       personalModelProviderAccountsByIdContract.resetSubscriptionUsage
@@ -2258,11 +2319,13 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "PersonalInstructions",
     schema: instructionsContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UpdateInstructionsRequest",
     schema: instructionsContract.update.body,
     direction: "input",
@@ -2278,16 +2341,19 @@ export const kotlinTypeBindings: readonly KotlinTypeBinding[] = [
     direction: "output",
   },
   {
+    domain: "settings",
     name: "UserPreferences",
     schema: userPreferencesContract.get.responses[200],
     direction: "output",
   },
   {
+    domain: "settings",
     name: "InitializePreferencesRequest",
     schema: userPreferencesContract.initialize.body,
     direction: "input",
   },
   {
+    domain: "settings",
     name: "UpdatePreferencesRequest",
     schema: userPreferencesContract.update.body,
     direction: "input",

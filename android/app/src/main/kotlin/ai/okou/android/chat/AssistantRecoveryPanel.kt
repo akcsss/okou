@@ -5,10 +5,10 @@ import ai.okou.android.OkouActionButton
 import ai.okou.android.OkouActionTreatment
 import ai.okou.android.OkouConfirmationDialog
 import ai.okou.android.R
-import ai.okou.android.api.generated.RecoverySubscriptionsSubscriptionsItem
-import ai.okou.android.api.generated.ResetSubscriptionResultOutcome
 import ai.okou.android.core.ui.R as UiR
 import ai.okou.android.feature.settings.R as SettingsR
+import ai.okou.android.settings.ModelAccountSubscription
+import ai.okou.android.settings.SubscriptionResetOutcome
 import ai.okou.android.settings.modelAccountQuotaLabel
 import ai.okou.android.settings.quotas
 import ai.okou.android.settingsDetailsStacked
@@ -209,7 +209,7 @@ fun AssistantRecoveryPanel(
             attempt?.reset?.accountId == resolvedData.account?.id &&
             attempt?.reset != null &&
             attempt.outcome != null &&
-            attempt.outcome != ResetSubscriptionResultOutcome.NOCREDIT
+            attempt.outcome != SubscriptionResetOutcome.NOCREDIT
     val hasNewerLocalPending =
         entry.pending != null && entry.pending.eventId != attempt?.send?.clientEventId
     val resetWithNewerMessage =
@@ -330,7 +330,7 @@ fun AssistantRecoveryPanel(
                     )
                 input.recoveryFailures[target.key] == read.selection ->
                     RecoveryNote(stringResource(R.string.recovery_failed), error = true)
-                attempt?.outcome == ResetSubscriptionResultOutcome.NOCREDIT ->
+                attempt?.outcome == SubscriptionResetOutcome.NOCREDIT ->
                     RecoveryNote(stringResource(R.string.recovery_no_credit), error = true)
             }
             if (showInlineActions)
@@ -433,7 +433,7 @@ internal fun recoveryResetEligible(
         attempt?.reset?.accountId == data.account?.id &&
             attempt?.reset != null &&
             attempt.outcome != null &&
-            attempt.outcome != ResetSubscriptionResultOutcome.NOCREDIT
+            attempt.outcome != SubscriptionResetOutcome.NOCREDIT
     return !unknownReset && !confirmedReset
 }
 
@@ -472,7 +472,7 @@ internal fun RecoveryInformation(data: FailureRecoveryData) {
 }
 
 @Composable
-internal fun CodexResetInformation(account: RecoverySubscriptionsSubscriptionsItem) {
+internal fun CodexResetInformation(account: ModelAccountSubscription) {
     val locale = LocalConfiguration.current.locales[0]
     val percent =
         remember(locale) {
