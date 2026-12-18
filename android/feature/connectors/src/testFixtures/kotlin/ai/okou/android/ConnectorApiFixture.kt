@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -147,6 +149,7 @@ data class FixtureCustomConnector(
 class ConnectorApiFixture(
     includeGrantExamples: Boolean = false,
     private val requireDeviceEnvironment: Boolean = false,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Closeable {
     private val https = FixtureHttpsServer()
     private val transport: ApiTransport
@@ -211,6 +214,7 @@ class ConnectorApiFixture(
     val overviewRequests = AtomicInteger()
     @Volatile var accountsReplyGate: CountDownLatch? = null
     @Volatile var onAccountListReply: (() -> Unit)? = null
+    @Volatile var accountListHandler: (() -> MockResponse?)? = null
     @Volatile var inspectionReplyGate: CountDownLatch? = null
     @Volatile var failChatOverview = false
     val chatConnectorReads = CopyOnWriteArrayList<Pair<String, String?>>()
@@ -218,6 +222,7 @@ class ConnectorApiFixture(
     @Volatile var devicePollInterval = 5
     @Volatile var deviceExpiresIn = 900
     @Volatile var loseFirstDevicePollReply = false
+    @Volatile var devicePollHandler: ((Int) -> MockResponse?)? = null
     val devicePollReplyStarted = CountDownLatch(1)
     @Volatile var devicePollReplyGate: CountDownLatch? = null
     val deviceAccountReadStarted = CountDownLatch(1)
@@ -239,6 +244,7 @@ class ConnectorApiFixture(
     val oauthStartRequests = AtomicInteger()
     val oauthCompletionRequests = AtomicInteger()
     @Volatile var failOauthCompletion = false
+    @Volatile var oauthCompletionHandler: (() -> MockResponse?)? = null
     val nextOauthCompletionRetryAfter = AtomicReference<Long?>()
     @Volatile var oauthCompletion: String? = null
     @Volatile var oauthCompletionReplyStarted: CountDownLatch? = null
@@ -521,6 +527,7 @@ class ConnectorApiFixture(
                     if (unauthenticated) null else "connector-test"
                 },
                 version = "0.1.0",
+                dispatcher = dispatcher,
             )
         service = ConnectorService(transport) { onReverify?.invoke() }
     }
@@ -990,6 +997,9 @@ class ConnectorApiFixture(
                 )
             }
             path == "/api/connector-accounts/connections" -> {
+                accountListHandler?.invoke()?.let {
+                    return it
+                }
                 if (denyAccountReads) return rejected(403)
                 if (failAccountReads) {
                     val response = rejected(503)
@@ -1105,6 +1115,9 @@ class ConnectorApiFixture(
             }
             parts.getOrNull(1) == "connector-accounts" &&
                 parts.getOrNull(2) == "oauth-completions" -> {
+                oauthCompletionHandler?.invoke()?.let {
+                    return it
+                }
                 nextOauthCompletionRetryAfter.getAndSet(null)?.let {
                     return rejected(429).setHeader("Retry-After", it)
                 }
@@ -1169,6 +1182,9 @@ class ConnectorApiFixture(
                 if (body(request)["sessionToken"]?.jsonPrimitive?.content != "fixture-only")
                     return rejected(400)
                 val attempt = devicePollRequests.incrementAndGet()
+                devicePollHandler?.invoke(attempt)?.let {
+                    return it
+                }
                 val response =
                     when (val status = devicePollStatus) {
                         "pending" ->
