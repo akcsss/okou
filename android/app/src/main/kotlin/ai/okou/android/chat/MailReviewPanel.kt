@@ -1401,7 +1401,7 @@ private fun MailDraftDetails(
         OkouActionButton(
             label = stringResource(R.string.retry),
             onClick = { model.retryTimedOutDraft(id) },
-            enabled = !retrying && entry?.busy != true,
+            enabled = !retrying && !checking && !entry.busy,
             retainDisabledFocus = true,
             modifier = Modifier.testTag("mail-review-timeout-retry"),
         )
@@ -1420,7 +1420,7 @@ private fun MailDraftDetails(
         OkouActionButton(
             label = if (checking) checkingLabel else checkLabel,
             onClick = { model.checkStatus(id) },
-            enabled = !checking,
+            enabled = !checking && !retrying,
             treatment = OkouActionTreatment.Text,
             layoutLabels = listOf(checkLabel, checkingLabel),
             retainDisabledFocus = true,
