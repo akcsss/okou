@@ -257,12 +257,12 @@ internal class ConnectorAuthorizationController(
                     if (error is CancellationException) throw error
                     reportSessionFailure(error, coroutineContext.job)
                     if (!authorized()) return@launchTracked
+                    outcomeUncertain = outcomeUncertain || error.hasUncertainResponse()
                     if (!error.isTransientApiFailure()) {
                         if (outcomeUncertain) break
                         endDeviceAuthorization(step, ConnectorProblem.DeviceAuthorizationFailed)
                         return@launchTracked
                     }
-                    outcomeUncertain = outcomeUncertain || error.hasUncertainResponse()
                     val retryAfter = retryAfterDelayMillis(error.retryAfterSeconds())?.milliseconds
                     if (retryAfter != null) {
                         nextWaitOverride = retryAfter
@@ -332,7 +332,7 @@ internal class ConnectorAuthorizationController(
         code: String,
     ) {
         val slug = action.target.slug ?: return
-        runAction(action) {
+        runAction(action, mayAuthorize = true) {
             pendingExternalCode = code
             val connectionId =
                 try {
@@ -552,19 +552,21 @@ internal class ConnectorAuthorizationController(
                             (it.reconciling ||
                                 it.awaitingBrowserReceipt && canRetryBrowserReceipt ||
                                 checkExternalSession)
+                    val problem =
+                        when {
+                            verifying && connectionFailed -> ConnectorProblem.VerificationNetwork
+                            verifying -> ConnectorProblem.VerificationPending
+                            connectionFailed -> ConnectorProblem.Network
+                            (mayAuthorize || it.reconciling) && uncertain ->
+                                ConnectorProblem.AuthorizationUnconfirmed
+                            else -> ConnectorProblem.Failed
+                        }
+                    val clearStep =
+                        definitive && it.reconciling ||
+                            problem == ConnectorProblem.AuthorizationUnconfirmed
                     it.copy(
-                        authorization =
-                            if (definitive && it.reconciling) null else it.authorization,
-                        problem =
-                            when {
-                                verifying && connectionFailed ->
-                                    ConnectorProblem.VerificationNetwork
-                                verifying -> ConnectorProblem.VerificationPending
-                                connectionFailed -> ConnectorProblem.Network
-                                (mayAuthorize || it.reconciling) && uncertain ->
-                                    ConnectorProblem.AuthorizationUnconfirmed
-                                else -> ConnectorProblem.Failed
-                            },
+                        authorization = if (clearStep) null else it.authorization,
+                        problem = problem,
                     )
                 }
                 if (
