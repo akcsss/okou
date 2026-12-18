@@ -1,5 +1,6 @@
 import { customConnectorVisibleTo } from "./custom-connector-access";
 import { connectorAccountAuditSql } from "./audit-event-sql";
+import type { ConnectorNativeCallback } from "@okouai/api-contracts/validators/connectors";
 import {
   connectorHttpsReturnState,
   connectorHttpsCallbackUrl,
@@ -699,7 +700,7 @@ interface AutomaticOAuthClientPresentation {
 }
 
 interface StartCustomConnectorOAuth2Args {
-  readonly nativeCallback?: "ios-https";
+  readonly nativeCallback?: ConnectorNativeCallback;
   readonly orgId: string;
   readonly userId: string;
   readonly connectorId: string;

@@ -1,5 +1,6 @@
 package ai.okou.android.auth
 
+import ai.okou.android.ConnectorAuthorizationReturnInbox
 import ai.okou.android.PaneReadAnnouncements
 import ai.okou.android.api.ApiFailure
 import ai.okou.android.api.WorkspaceTokenProvider
@@ -299,6 +300,7 @@ class SessionModel(
     private val settingsCache: WorkspaceSettingsCache? = null,
     private val searchRecents: SearchRecentChatsStore? = null,
     private val incomingShares: IncomingShareInbox? = null,
+    private val connectorAuthorizationReturns: ConnectorAuthorizationReturnInbox? = null,
     private val pushRegistrar: AndroidPushRegistrar? = null,
     private val pushForeground: PushForegroundTracker? = null,
     private val notificationTaps: NotificationTapInbox? = null,
@@ -371,6 +373,18 @@ class SessionModel(
                     .collect { (pending, state) -> handleAppEntry(pending, state) }
             }
         }
+        if (connectorAuthorizationReturns != null) {
+            viewModelScope.launch {
+                connectorAuthorizationReturns.pending.collect { pending ->
+                    if (pending == null) return@collect
+                    val consumed =
+                        connectorAuthorizationReturns.consume(pending.id) ?: return@collect
+                    val ready = mutable.value.ready ?: return@collect
+                    ready.entries.connectors?.onNativeAuthorizationReturn(consumed.attemptId)
+                    ready.actionCards?.onConnectorAuthorizationReturn(consumed.attemptId)
+                }
+            }
+        }
     }
 
     private fun retire(retainWorkspaceMemory: Boolean = true) {
@@ -390,6 +404,7 @@ class SessionModel(
             }
         }
         generation++
+        connectorAuthorizationReturns?.clear()
         pushForeground?.clearWorkspace(this)
         entrySelection = null
         workspaceSwitchJob?.cancel()
