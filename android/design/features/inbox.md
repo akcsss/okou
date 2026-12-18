@@ -42,10 +42,13 @@ insets and icon targets](../shared/layout-and-navigation.md#app-bars).
 Filters affect the list pane only. Keep each filter's own scroll position.
 Inbox leaves the filter header out. For other filters, show a header on the
 list surface in loading, content, and empty states. Start the title at the
-row text edge using a 16dp matching Outlined icon, an 8dp gap, and
-`OnSurfaceVariant` `labelLarge` (14/20sp, weight 500). Use 4dp top spacing
-and at least 12dp to the trailing `Back to Inbox` `TextButton` with default
-`Primary` color and a 48dp minimum target. Align the trailing text with
+row text edge using an 18dp matching Outlined icon (sharing the chat/Project
+leading icon size), an 8dp gap, and `OnSurfaceVariant` `bodyLarge`
+(16/24sp, weight 400). Use 4dp top spacing and at least 12dp to the trailing
+`Back to Inbox` `TextButton` with default `Primary` color, a 48dp minimum
+target, and `bodyLarge` (16/24sp, weight 400) label text (a deliberate
+typography override over `TextButton`'s default `labelLarge` so the filter
+header matches adjacent chat and Project rows). Align the trailing text with
 the row's inner end. Allow both sides to wrap at narrow widths or large
 text. Announce the filter name as a section heading. Returning to Inbox
 restores its previous position and list focus.

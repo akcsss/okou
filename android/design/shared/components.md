@@ -42,7 +42,7 @@ complete labels, titles, and status, including text ellipsized on screen.
 | `titleLarge`     | 22/28sp, 400 (`600` on compact entry/welcome, `700` on Markdown H1)   | Small `TopAppBar` titles (except the conversation bar), adaptive panel titles (including app update detail), compact confirmation/entry/welcome titles, monospace device codes, Markdown H1 |
 | `titleMedium`    | 16/24sp, 500 (`700` on Markdown H2–H6)                                | Markdown H2–H6 headings, failure/recovery card headings, empty/load-failure titles                                                                                                          |
 | `titleSmall`     | 14/20sp, 500                                                          | Section and group headings across Settings, catalogs, workspace search, conversation Find, resources, and Chat Options                                                                      |
-| `bodyLarge`      | 16/24sp, 400 (`600` for unread chat rows and detail section headings) | Conversation replies and user bubbles, composer and form inputs, search fields, default list/settings row titles, swipe action labels, setting choices                                      |
+| `bodyLarge`      | 16/24sp, 400 (`600` for unread chat rows and detail section headings) | Conversation replies and user bubbles, composer and form inputs, search fields, default list/settings row titles, chat-list filter headings and `Back to Inbox` action, swipe action labels, setting choices |
 | `bodyMedium`     | 14/20sp, 400                                                          | Standard supporting copy, list/settings/account subtitles, sheet explanations, collapsed earlier replies, trigger sources, Snackbar copy, monospace code blocks                             |
 | `bodySmall`      | 12/16sp, 400                                                          | Field `supportingText`, above-field labels, activity status (`Working…`), turn summaries, completion timestamps, model notices, status/workflow metadata, code headers/footers              |
 | `labelLarge`     | 14/20sp, 500 (`700` for matched characters)                           | Buttons, `FilterChip`, `SuggestionChip`, `ExtendedFAB`, `PrimaryTabRow`, `DropdownMenuItem`, viewer scope labels, slash command names                                                       |
@@ -311,10 +311,11 @@ pane, center 14/20sp `OnSurfaceVariant` guidance within 16dp padding.
 
 Use Material 3 filled `Button` for a primary action, `OutlinedButton` for
 a secondary action with a boundary, and `TextButton` for tertiary actions.
-Reuse `ButtonDefaults` for the pill shape, `labelLarge` (14/20sp, 500),
-content padding and state layers. Reference touch-mode containers are at
-least 58dp wide and 40dp high, with 48 × 48dp touch targets and automatic
-text-height growth.
+Reuse `ButtonDefaults` for the pill shape, `labelLarge` (14/20sp, 500;
+except where a feature records a deliberate override such as the chat-list
+`Back to Inbox` filter-header action), content padding and state layers.
+Reference touch-mode containers are at least 58dp wide and 40dp high, with
+48 × 48dp touch targets and automatic text-height growth.
 Filled and outlined buttons use 8dp vertical and 24dp horizontal padding at
 the baseline. Leading icons use 16dp start and 24dp end padding. Text buttons
 use 12dp horizontally, with 16dp at the end when leading with an icon.
