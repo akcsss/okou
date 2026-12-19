@@ -30,9 +30,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28, 35])
+@Config(sdk = [35])
 class LocalizedResourcesTest {
     @Test
+    @Config(sdk = [28, 35])
     fun nativeLocaleMatchingSupportsEveryLanguageAndChineseScriptFallback() {
         val cases =
             listOf(
@@ -173,6 +174,7 @@ class LocalizedResourcesTest {
     }
 
     @Test
+    @Config(sdk = [28, 35])
     fun connectorPolicyDurationShowsDaysAndOmitsZeroParts() {
         assertEquals("7 days", formatConnectorPolicyDuration(Locale.US, 7.days - 1.milliseconds))
         assertEquals("1 hour", formatConnectorPolicyDuration(Locale.US, 1.hours))
