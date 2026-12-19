@@ -4,7 +4,8 @@ import ai.okou.android.LaunchedWhenInteractive
 import ai.okou.android.OkouFormActions
 import ai.okou.android.OkouFormFooter
 import ai.okou.android.OkouFormLayout
-import ai.okou.android.SettingsSheet
+import ai.okou.android.SettingsSheetFeedback
+import ai.okou.android.SettingsSheetFeedbackPlacement
 import ai.okou.android.chat.ConversationTextAction
 import ai.okou.android.core.ui.R as UiR
 import ai.okou.android.feature.connectors.R
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -101,6 +103,22 @@ fun CustomConnectorAuthorizationSheet(
     state: CustomConnectorAuthorizationState,
     cancel: () -> Unit,
 ) {
+    ConnectorSheetHost(
+        rememberCustomConnectorAuthorizationSheetSpec(
+            authorization = authorization,
+            state = state,
+            cancel = cancel,
+        ),
+    )
+}
+
+@Composable
+internal fun rememberCustomConnectorAuthorizationSheetSpec(
+    authorization: CustomConnectorAuthorization,
+    state: CustomConnectorAuthorizationState,
+    cancel: () -> Unit,
+    readFeedback: SnackbarHostState? = null,
+): ConnectorSheetSpec {
     val connector = state.connector
     val isReconnect = state.connectionId != null
     val actionLabel =
@@ -256,16 +274,21 @@ fun CustomConnectorAuthorizationSheet(
                     (isOAuth || canSubmitValues)
         }
 
-    SettingsSheet(
-        title,
-        cancel,
-        modifier = Modifier.testTag("connector-sheet"),
-        pinActions = true,
-        animateSize = true,
-        fullScreenInShortWindow = true,
+    return ConnectorSheetSpec(
+        title = title,
+        onDismiss = cancel,
+        contentKey = "custom-auth:${connector.id}:${state.connectionId}",
         dismissible = canDismiss,
         secure = hasSecretField,
         actionStatusHeight = okouFormFooterAllowance(),
+        feedback =
+            readFeedback?.let {
+                SettingsSheetFeedback(
+                    it,
+                    SettingsSheetFeedbackPlacement.OutsidePanel,
+                    manageTimeout = false,
+                )
+            },
         actions = {
             OkouFormFooter(
                 statusLabels =
