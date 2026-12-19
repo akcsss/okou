@@ -471,7 +471,7 @@ class MailDraftModel(
         }
     }
 
-    internal fun retrySwitches() {
+    fun retrySwitches() {
         if (mutableSwitches.value.failed) refreshSwitches()
     }
 

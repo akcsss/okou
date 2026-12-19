@@ -65,6 +65,7 @@ internal fun SemanticsNodeInteraction.assertTextColor(expected: Color) {
 internal object TestMailAttachmentHost : MailAttachmentHost {
     override fun icon(contentType: String, filename: String): Int = UiR.drawable.okou_ic_mail
 
+    @Composable
     override fun summary(contentType: String, size: Long?, filename: String): String =
         if (size != null) "$contentType · $size B" else contentType
 
