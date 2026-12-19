@@ -526,7 +526,7 @@ class ForYouRootTest : ForYouRootFixture() {
         val dismissReminder = compose.onNodeWithText(label(R.string.for_you_dismiss_reminder))
         dismissReminder.performClick()
         awaitText(label(R.string.for_you_action_failed))
-        compose.onNodeWithText(label(R.string.retry)).assertDoesNotExist()
+        compose.onNodeWithText(label(UiR.string.retry)).assertDoesNotExist()
         feed.failDismiss = false
         dismissReminder.assertIsEnabled().performClick()
         awaitText(NEXT_SUGGESTION_TITLE)
@@ -689,7 +689,7 @@ class ForYouRootTest : ForYouRootFixture() {
             feed.missingSource = true
             source.performScrollTo().performClick()
             awaitText(label(R.string.for_you_chat_failed))
-            compose.onNodeWithText(label(R.string.retry)).assertDoesNotExist()
+            compose.onNodeWithText(label(UiR.string.retry)).assertDoesNotExist()
             source.assertDoesNotExist()
             compose.onNodeWithText("Continue in the original chat").assertDoesNotExist()
         } finally {
@@ -716,7 +716,7 @@ class ForYouRootTest : ForYouRootFixture() {
         awaitDestination("Personal chat")
         compose.onNodeWithTag("message_input").performTextInput(SUGGESTION_NOTE)
         fixture.missingSource = true
-        compose.onNodeWithContentDescription(label(R.string.composer_send)).performClick()
+        compose.onNodeWithContentDescription(label(UiR.string.composer_send)).performClick()
         awaitText(NEXT_SUGGESTION_TITLE)
         val thread = fixture.composer.created.single().getValue("clientThreadId")
         assertEquals(thread, fixture.composer.inputs.values.single()["threadId"])
@@ -762,7 +762,7 @@ class ForYouRootTest : ForYouRootFixture() {
         fixture.cardsFailureStatus = null
         fixture.failFeedback = false
         try {
-            compose.onNodeWithText(label(R.string.retry)).assertDoesNotExist()
+            compose.onNodeWithText(label(UiR.string.retry)).assertDoesNotExist()
             compose
                 .onNodeWithText(label(R.string.for_you_feedback_done))
                 .performScrollTo()
@@ -911,7 +911,7 @@ class ForYouRootTest : ForYouRootFixture() {
             release.await()
         }
         try {
-            compose.onNodeWithContentDescription(label(R.string.composer_send)).performClick()
+            compose.onNodeWithContentDescription(label(UiR.string.composer_send)).performClick()
             awaitText(label(R.string.composer_skip_attachments_title))
             compose.onNodeWithText(label(R.string.composer_skip_attachments_send)).performClick()
             compose.waitUntil(10_000) {
@@ -929,7 +929,7 @@ class ForYouRootTest : ForYouRootFixture() {
         assertTrue(feed.composer.inputs.isEmpty())
 
         feed.composer.rejectSend = false
-        compose.onNodeWithContentDescription(label(R.string.composer_send)).performClick()
+        compose.onNodeWithContentDescription(label(UiR.string.composer_send)).performClick()
         awaitText(NEXT_SUGGESTION_TITLE)
         assertEquals(2, feed.composer.requests.count { it.path == "/api/chat/events" })
         val send = feed.composer.inputs.values.single()
@@ -1006,7 +1006,7 @@ class ForYouRootTest : ForYouRootFixture() {
                     session.uiState.value.ready?.forYou?.state?.value?.unavailableSources.orEmpty()
             }
         }
-        compose.onNodeWithText(label(R.string.retry)).assertDoesNotExist()
+        compose.onNodeWithText(label(UiR.string.retry)).assertDoesNotExist()
         compose.onNodeWithText("Continue in the original chat").performScrollTo().performClick()
 
         awaitText(NEXT_SUGGESTION_TITLE)
@@ -1069,7 +1069,7 @@ class ForYouRootTest : ForYouRootFixture() {
                     session.uiState.value.ready?.forYou?.state?.value?.unavailableSources.orEmpty()
             }
         }
-        compose.onNodeWithText(label(R.string.retry)).assertDoesNotExist()
+        compose.onNodeWithText(label(UiR.string.retry)).assertDoesNotExist()
         option.performScrollTo().performClick()
 
         awaitText(NEXT_SUGGESTION_TITLE)
@@ -1188,7 +1188,7 @@ class ForYouRootTest : ForYouRootFixture() {
         )
         assertEquals(1, fixture.consumes.size)
         assertTrue(fixture.composer.inputs.isEmpty())
-        compose.onNodeWithContentDescription(label(R.string.composer_send)).performClick()
+        compose.onNodeWithContentDescription(label(UiR.string.composer_send)).performClick()
         compose.waitUntil(10_000) { fixture.composer.inputs.isNotEmpty() }
         val sent = fixture.composer.inputs.values.single()
         assertReferencedText(sent.getValue("userMessage").jsonObject.getValue("parts").jsonArray)

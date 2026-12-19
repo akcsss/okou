@@ -5,6 +5,7 @@ import ai.okou.android.chat.formatWorkDuration
 import ai.okou.android.connectors.formatConnectorPolicyDuration
 import ai.okou.android.core.ui.R as UiR
 import ai.okou.android.feature.connectors.R as ConnectorsR
+import ai.okou.android.feature.mail.R as MailR
 import ai.okou.android.feature.remotedevices.R as RemoteDevicesR
 import ai.okou.android.feature.settings.R as SettingsR
 import ai.okou.android.feature.workflows.R as WorkflowsR
@@ -428,18 +429,22 @@ class MailLocalizedResourcesTest {
             val localized = resourcesFor(tag)
             for (count in listOf(1, 2)) {
                 val label =
-                    localized.getQuantityString(R.plurals.mail_review_queued_count, count, count)
+                    localized.getQuantityString(
+                        MailR.plurals.mail_review_queued_count,
+                        count,
+                        count,
+                    )
                 assertTrue(tag, label.any(Char::isDigit) && label != "$count queued")
             }
         }
         val portuguese = resourcesFor("pt-BR")
-        assertEquals("Excluir", portuguese.getString(R.string.mail_review_delete))
-        assertEquals("Excluído", portuguese.getString(R.string.mail_review_deleted))
-        assertEquals("Excluindo…", portuguese.getString(R.string.mail_review_deleting))
-        assertEquals("Próxima", portuguese.getString(R.string.mail_review_next_page))
+        assertEquals("Excluir", portuguese.getString(MailR.string.mail_review_delete))
+        assertEquals("Excluído", portuguese.getString(MailR.string.mail_review_deleted))
+        assertEquals("Excluindo…", portuguese.getString(MailR.string.mail_review_deleting))
+        assertEquals("Próxima", portuguese.getString(MailR.string.mail_review_next_page))
         assertEquals(
             "2 na fila",
-            portuguese.getQuantityString(R.plurals.mail_review_queued_count, 2, 2),
+            portuguese.getQuantityString(MailR.plurals.mail_review_queued_count, 2, 2),
         )
     }
 
@@ -448,36 +453,36 @@ class MailLocalizedResourcesTest {
         val english = resourcesFor("en-US")
         val stringIds =
             listOf(
-                R.string.mail_review_filter_all,
-                R.string.mail_review_filter_drafts,
-                R.string.mail_review_filter_sent,
-                R.string.mail_review_filter_empty,
-                R.string.mail_review_filter_no_drafts,
-                R.string.mail_review_select_all_ready,
-                R.string.mail_review_discard,
-                R.string.mail_review_discarding,
-                R.string.mail_review_batch_send_separate,
-                R.string.mail_review_batch_discard_description,
-                R.string.mail_review_batch_switch_check_failed,
-                R.string.mail_review_batch_row_failed,
-                R.string.mail_review_batch_row_unconfirmed,
-                R.string.mail_review_batch_row_rate_limited,
+                MailR.string.mail_review_filter_all,
+                MailR.string.mail_review_filter_drafts,
+                MailR.string.mail_review_filter_sent,
+                MailR.string.mail_review_filter_empty,
+                MailR.string.mail_review_filter_no_drafts,
+                MailR.string.mail_review_select_all_ready,
+                MailR.string.mail_review_discard,
+                MailR.string.mail_review_discarding,
+                MailR.string.mail_review_batch_send_separate,
+                MailR.string.mail_review_batch_discard_description,
+                MailR.string.mail_review_batch_switch_check_failed,
+                MailR.string.mail_review_batch_row_failed,
+                MailR.string.mail_review_batch_row_unconfirmed,
+                MailR.string.mail_review_batch_row_rate_limited,
             )
         val pluralIds =
             listOf(
-                R.plurals.mail_review_selected_count,
-                R.plurals.mail_review_send_count,
-                R.plurals.mail_review_batch_send_title,
-                R.plurals.mail_review_batch_send_more,
-                R.plurals.mail_review_batch_discard_title,
-                R.plurals.mail_review_result_sent,
-                R.plurals.mail_review_result_discarded,
-                R.plurals.mail_review_result_deleted,
-                R.plurals.mail_review_result_failed,
-                R.plurals.mail_review_result_unconfirmed,
-                R.plurals.mail_review_result_not_sent,
-                R.plurals.mail_review_result_not_discarded,
-                R.plurals.mail_review_result_skipped,
+                MailR.plurals.mail_review_selected_count,
+                MailR.plurals.mail_review_send_count,
+                MailR.plurals.mail_review_batch_send_title,
+                MailR.plurals.mail_review_batch_send_more,
+                MailR.plurals.mail_review_batch_discard_title,
+                MailR.plurals.mail_review_result_sent,
+                MailR.plurals.mail_review_result_discarded,
+                MailR.plurals.mail_review_result_deleted,
+                MailR.plurals.mail_review_result_failed,
+                MailR.plurals.mail_review_result_unconfirmed,
+                MailR.plurals.mail_review_result_not_sent,
+                MailR.plurals.mail_review_result_not_discarded,
+                MailR.plurals.mail_review_result_skipped,
             )
         for (locale in MemberLocale.entries) {
             if (locale == MemberLocale.EN_US) continue
@@ -490,12 +495,13 @@ class MailLocalizedResourcesTest {
                     value.isNotBlank() && value != english.getString(id),
                 )
             }
-            val selectEmail = localized.getString(R.string.mail_review_select_email, "Update")
+            val selectEmail = localized.getString(MailR.string.mail_review_select_email, "Update")
             assertTrue(
                 "$tag mail_review_select_email",
                 "Update" in selectEmail && selectEmail != "Select Update",
             )
-            val progress = localized.getString(R.string.mail_review_batch_discarding_progress, 1, 3)
+            val progress =
+                localized.getString(MailR.string.mail_review_batch_discarding_progress, 1, 3)
             assertTrue(
                 "$tag mail_review_batch_discarding_progress",
                 '1' in progress && '3' in progress && progress != "Discarding 1 of 3…",
@@ -512,19 +518,19 @@ class MailLocalizedResourcesTest {
             }
         }
         val portuguese = resourcesFor("pt-BR")
-        assertEquals("Descartar", portuguese.getString(R.string.mail_review_discard))
+        assertEquals("Descartar", portuguese.getString(MailR.string.mail_review_discard))
         assertEquals(
             "Descartar 2 rascunhos?",
-            portuguese.getQuantityString(R.plurals.mail_review_batch_discard_title, 2, 2),
+            portuguese.getQuantityString(MailR.plurals.mail_review_batch_discard_title, 2, 2),
         )
         val french = resourcesFor("fr-FR")
         assertEquals(
             "Envoyer 2 e-mails\u00A0?",
-            french.getQuantityString(R.plurals.mail_review_batch_send_title, 2, 2),
+            french.getQuantityString(MailR.plurals.mail_review_batch_send_title, 2, 2),
         )
         assertEquals(
             "Supprimer 2 brouillons\u00A0?",
-            french.getQuantityString(R.plurals.mail_review_batch_discard_title, 2, 2),
+            french.getQuantityString(MailR.plurals.mail_review_batch_discard_title, 2, 2),
         )
     }
 }
@@ -559,7 +565,7 @@ class ChatCardLocalizedResourcesTest {
                 R.string.conversation_reset_applying to "Resetting Codex usage…",
                 R.string.recovery_reset_newer_message to
                     "Usage reset. Sent messages will continue as usual.",
-                R.string.mail_review_batch_read_failed to "Couldn’t load this mail batch.",
+                MailR.string.mail_review_batch_read_failed to "Couldn’t load this mail batch.",
             )
         val english = resourcesFor("en-US")
         for ((id, label) in expectedEnglish) {

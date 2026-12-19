@@ -368,7 +368,7 @@ class ColdStartEntryRootTest {
                 compose.onNodeWithText(failure).assertIsDisplayed()
                 compose.onNodeWithTag("content-read-failure-illustration").assertIsDisplayed()
                 compose.onNodeWithText(workspaceStatus).assertDoesNotExist()
-                compose.onNodeWithText(app.getString(R.string.retry)).assertDoesNotExist()
+                compose.onNodeWithText(app.getString(UiR.string.retry)).assertDoesNotExist()
 
                 back()
                 compose.onNodeWithText("Settings").assertIsDisplayed()

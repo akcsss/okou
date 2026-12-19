@@ -14,6 +14,7 @@ import ai.okou.android.chat.RealtimeSnapshot
 import ai.okou.android.chat.RunControlPhase
 import ai.okou.android.chat.RunControlsModel
 import ai.okou.android.chat.RunOutputSignal
+import ai.okou.android.core.ui.R as UiR
 import android.view.KeyEvent
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -236,7 +237,7 @@ class NativeRealtimeTest {
             step = "Load conversation history while realtime is connecting"
             val reply = By.pkg(app.packageName).textContains("Native history")
             assertNotNull(device.wait(Until.findObject(reply), 10_000))
-            assertFalse(device.hasObject(label(app.getString(R.string.retry))))
+            assertFalse(device.hasObject(label(app.getString(UiR.string.retry))))
             val editor =
                 checkNotNull(
                     device.wait(
@@ -265,7 +266,7 @@ class NativeRealtimeTest {
             condition("Disconnect keeps the conversation visible without a retry action") {
                 chats?.updates?.phase?.value == RealtimePhase.Unavailable &&
                     device.findObject(reply)?.visibleBounds == replyBounds &&
-                    !device.hasObject(label(app.getString(R.string.retry)))
+                    !device.hasObject(label(app.getString(UiR.string.retry)))
             }
 
             val sequence = AtomicLong(41)
@@ -541,7 +542,7 @@ class NativeRealtimeTest {
                     device.wait(
                         Until.findObject(
                             By.pkg(app.packageName)
-                                .desc(app.getString(R.string.composer_send))
+                                .desc(app.getString(UiR.string.composer_send))
                                 .clickable(true)
                                 .enabled(true),
                         ),

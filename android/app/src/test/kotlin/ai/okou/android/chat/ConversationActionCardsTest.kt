@@ -499,7 +499,14 @@ class ConversationActionCardsTest {
         switches: WorkspaceFeatureSwitches,
         scope: CoroutineScope,
         overlay: ConversationConnectorAuthorization? = null,
-    ) = MailDraftModel(service, switches, { throw it }, scope, overlay)
+    ) =
+        MailDraftModel(
+            service,
+            switches,
+            { throw it },
+            scope,
+            reconnectHost = overlay?.let(::ConversationMailReconnectHost),
+        )
 
     private fun runCardsTest(
         timeout: Duration? = null,
@@ -570,7 +577,7 @@ class ConversationActionCardsTest {
 
             override suspend fun send(id: String): MailDraft = error("Unexpected send")
 
-            override suspend fun sendBatch(ids: List<String>): SendMailDraftsResponse =
+            override suspend fun sendBatch(ids: List<String>): MailDraftBatchSendResponse =
                 error("Unexpected sendBatch")
 
             override suspend fun delete(id: String) = error("Unexpected delete")
