@@ -51,6 +51,7 @@ data class ChatChanges(
     val connectorPermissions: Boolean = false,
     val billing: Boolean = false,
     val draftTargets: Set<String> = emptySet(),
+    val automationThreads: Set<String> = emptySet(),
 ) : ArtifactCatalogChanges {
     operator fun plus(other: ChatChanges) =
         ChatChanges(
@@ -76,6 +77,7 @@ data class ChatChanges(
             connectorPermissions || other.connectorPermissions,
             billing || other.billing,
             draftTargets + other.draftTargets,
+            automationThreads + other.automationThreads,
         )
 }
 
@@ -109,6 +111,7 @@ fun chatChanges(topic: String?): ChatChanges? {
     return when (name) {
         "chatThreadMessageCreated" -> ChatChanges(messageThreads = setOf(id))
         "chatThreadDetailChanged" -> ChatChanges(detailThreads = setOf(id))
+        "chatThreadAutomationsChanged" -> ChatChanges(automationThreads = setOf(id))
         "chatThreadUsageChanged" -> ChatChanges(usageThreads = setOf(id))
         "chatArtifactCatalogChanged" -> ChatChanges(artifactThreads = setOf(id))
         "mailDraftChanged" -> ChatChanges(mailDraftIds = setOf(id.lowercase()))
