@@ -50,6 +50,7 @@ data class ConnectorAction(
     val busy: Boolean = false,
     val authorization: ConnectorAuthorization? = null,
     val browserOpened: Boolean = false,
+    val googleNativeLaunched: Boolean = false,
     val problem: ConnectorProblem? = null,
     val result: ConnectorResult? = null,
     val startsAuthorization: Boolean = false,
