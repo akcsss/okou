@@ -5,6 +5,7 @@ import ai.okou.android.R
 import ai.okou.android.core.ui.R as UiR
 import ai.okou.android.openWebLink
 import ai.okou.android.rememberReducedMotion
+import ai.okou.android.web.LocalAuthenticatedWebOpener
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -67,6 +68,13 @@ internal fun BrowserSessionCard(
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val unavailable = LocalConversationBrowserUnavailable.current
+    val authenticatedWebOpener = LocalAuthenticatedWebOpener.current
+    val resolvedUrl = TrustedPlatformUrls.parseTrustedPlatformUrl(block.originalUrl)
+    val openInApp =
+        resolvedUrl != null &&
+            authenticatedWebOpener != null &&
+            authenticatedWebOpener.canOpen(resolvedUrl)
+    val cardTitle = summary?.name ?: stringResource(R.string.conversation_browser_session_title)
     ConversationResourceCard(
         modifier.widthIn(max = ConversationResourceCardMediaMaxWidth).fillMaxWidth(),
         contentModifier = Modifier.testTag("browser-session-card"),
@@ -74,8 +82,13 @@ internal fun BrowserSessionCard(
             if (waitingForModel) null
             else {
                 {
-                    val url = TrustedPlatformUrls.parseTrustedPlatformUrl(block.originalUrl)
-                    if (url == null || !openWebLink(context, url)) unavailable?.invoke()
+                    if (resolvedUrl == null) {
+                        unavailable?.invoke()
+                    } else if (openInApp) {
+                        authenticatedWebOpener.open(resolvedUrl, cardTitle)
+                    } else if (!openWebLink(context, resolvedUrl)) {
+                        unavailable?.invoke()
+                    }
                 }
             },
     ) { cardContent ->
@@ -87,16 +100,21 @@ internal fun BrowserSessionCard(
                 },
                 trailing = {
                     if (!waitingForModel) {
-                        ConversationResourceCardTrailingIcon(
-                            UiR.drawable.okou_ic_open_in_new,
-                            20.dp,
-                        )
+                        if (openInApp) {
+                            ConversationResourceCardTrailingIcon(
+                                UiR.drawable.okou_ic_chevron_right,
+                                24.dp,
+                            )
+                        } else {
+                            ConversationResourceCardTrailingIcon(
+                                UiR.drawable.okou_ic_open_in_new,
+                                20.dp,
+                            )
+                        }
                     }
                 },
             ) {
-                ConversationResourceCardTitle(
-                    summary?.name ?: stringResource(R.string.conversation_browser_session_title),
-                )
+                ConversationResourceCardTitle(cardTitle)
                 if (summary == null && entry.reading) {
                     ConversationActionSkeleton(
                         readScope = block.threadId,
