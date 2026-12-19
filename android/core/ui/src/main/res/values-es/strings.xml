@@ -61,4 +61,5 @@
     <string name="conversation_action_check_status">Comprobar estado</string>
     <string name="chat_project_checking">Comprobando…</string>
     <string name="settings_account_reconnect">Es necesario volver a conectar</string>
+    <string name="chat_connector_followup_failed">No se pudo enviar el mensaje de seguimiento.</string>
 </resources>

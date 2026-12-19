@@ -61,4 +61,5 @@
     <string name="conversation_action_check_status">Periksa status</string>
     <string name="chat_project_checking">Sedang memeriksa…</string>
     <string name="settings_account_reconnect">Perlu dihubungkan kembali</string>
+    <string name="chat_connector_followup_failed">Pesan lanjutan tidak dapat dikirim.</string>
 </resources>

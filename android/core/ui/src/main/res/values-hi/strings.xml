@@ -61,4 +61,5 @@
     <string name="conversation_action_check_status">स्थिति जाँचें</string>
     <string name="chat_project_checking">जाँच हो रही है…</string>
     <string name="settings_account_reconnect">दोबारा कनेक्ट करना होगा</string>
+    <string name="chat_connector_followup_failed">अगला संदेश नहीं भेजा जा सका।</string>
 </resources>

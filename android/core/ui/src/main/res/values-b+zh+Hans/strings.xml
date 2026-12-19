@@ -61,4 +61,5 @@
     <string name="conversation_action_check_status">检查状态</string>
     <string name="chat_project_checking">正在核对…</string>
     <string name="settings_account_reconnect">需要重新连接</string>
+    <string name="chat_connector_followup_failed">无法发送后续消息。</string>
 </resources>

@@ -63,4 +63,5 @@
     <string name="conversation_action_check_status" tools:ignore="UnusedResources">Check status</string>
     <string name="chat_project_checking" tools:ignore="UnusedResources">Checking…</string>
     <string name="settings_account_reconnect" tools:ignore="UnusedResources">Reconnect required</string>
+    <string name="chat_connector_followup_failed" tools:ignore="UnusedResources">Couldn’t send the follow-up.</string>
 </resources>
