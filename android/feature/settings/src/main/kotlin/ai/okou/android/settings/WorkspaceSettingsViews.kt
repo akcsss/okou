@@ -173,12 +173,16 @@ fun WorkspaceSettingsProgress(
 fun WorkspaceSettingsVisibility(
     model: WorkspaceSettingsModel?,
     destination: SettingsDestination?,
+    fromSettings: Boolean = false,
 ) {
     if (model == null || destination == null) return
     val activity = LocalActivity.current
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     SideEffect {
-        model.visible(destination.takeIf { lifecycle.isAtLeast(Lifecycle.State.RESUMED) })
+        model.visible(
+            destination.takeIf { lifecycle.isAtLeast(Lifecycle.State.RESUMED) },
+            fromSettings = fromSettings,
+        )
     }
     DisposableEffect(model, activity) {
         onDispose {
