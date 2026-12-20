@@ -183,6 +183,7 @@ fun WorkspaceSettingsVisibility(
                 model.modelUsage.hide()
                 model.creditUsage.hide()
             } else {
+                model.leaveSettings()
                 model.modelUsage.leaveSettings()
                 model.creditUsage.leaveSettings()
             }
