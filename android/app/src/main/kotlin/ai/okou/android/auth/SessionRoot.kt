@@ -401,6 +401,7 @@ internal fun SessionRoot(
                                             settingsReturn.page = null
                                             settingsReturn.email = false
                                             settingsReturn.featureSwitches = false
+                                            settingsReturn.creditBalanceRow = null
                                         }
                                     }
                                 },
@@ -715,6 +716,18 @@ private fun WorkspaceSettingsContent(
             open(SettingsDestination.CreditBalance)
         }
     }
+    val hasPageContent =
+        when (destination) {
+            SettingsDestination.ModelAccounts,
+            SettingsDestination.ModelUsage,
+            SettingsDestination.CreditBalance,
+            SettingsDestination.MemberCreditBalances,
+            SettingsDestination.CreditUsage -> settings != null
+            SettingsDestination.BuiltInTools -> tools != null
+            SettingsDestination.ProactiveServices -> proactive != null
+            SettingsDestination.FeatureSwitches -> settings != null
+            else -> true
+        }
     // Back can reactivate the same settings page before its exit finishes.
     LaunchedWhileInteractive(destination) {
         if (destination == SettingsDestination.DeveloperOptions && returnFocus.featureSwitches) {
@@ -722,15 +735,18 @@ private fun WorkspaceSettingsContent(
             returnFocus.featureSwitches = false
         }
         if (destination == SettingsDestination.CreditBalance) {
-            returnFocus.creditBalanceRow?.let { row ->
-                val target =
-                    if (
-                        row == SettingsDestination.MemberCreditBalances &&
-                            creditState?.showMemberCreditBalances != true
-                    ) {
-                        SettingsDestination.CreditUsage
-                    } else row
-                rowFocus.getValue(target).requestFocus()
+            if (hasPageContent || waitingForSettings) {
+                returnFocus.creditBalanceRow?.let { row ->
+                    val target =
+                        if (
+                            row == SettingsDestination.MemberCreditBalances &&
+                                (creditState?.usagePack?.value == null ||
+                                    !creditState.showMemberCreditBalances)
+                        ) {
+                            SettingsDestination.CreditUsage
+                        } else row
+                    rowFocus.getValue(target).requestFocus()
+                }
             }
             returnFocus.creditBalanceRow = null
         }
@@ -753,18 +769,6 @@ private fun WorkspaceSettingsContent(
             returnFocus.page = null
         }
     }
-    val hasPageContent =
-        when (destination) {
-            SettingsDestination.ModelAccounts,
-            SettingsDestination.ModelUsage,
-            SettingsDestination.CreditBalance,
-            SettingsDestination.MemberCreditBalances,
-            SettingsDestination.CreditUsage -> settings != null
-            SettingsDestination.BuiltInTools -> tools != null
-            SettingsDestination.ProactiveServices -> proactive != null
-            SettingsDestination.FeatureSwitches -> settings != null
-            else -> true
-        }
     if (!hasPageContent && !waitingForSettings) {
         ContentReadFailure(
             UiR.string.chat_list_first_load_failed,
