@@ -52,6 +52,7 @@ import ai.okou.android.connectors.ConnectorAuthorization
 import ai.okou.android.connectors.ConnectorModel
 import ai.okou.android.connectors.ConnectorResult
 import ai.okou.android.connectors.ConnectorTarget
+import ai.okou.android.drainScopeJobs
 import ai.okou.android.instructions.InstructionsPhase
 import ai.okou.android.instructions.PersonalInstructions
 import ai.okou.android.instructions.PersonalInstructionsDraftStore
@@ -86,6 +87,7 @@ import ai.okou.android.testPreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -100,6 +102,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -234,6 +237,8 @@ abstract class SessionModelTestFixture {
         immediateMain: Boolean = false,
         pushRegistrar: (suspend TestScope.() -> AndroidPushRegistrar?) = { null },
         pushForeground: PushForegroundTracker? = null,
+        afterClear: () -> Unit = {},
+        extraScopes: () -> Iterable<Job> = { emptyList() },
         block: suspend TestScope.(SessionModel, MutableList<Resource>) -> Unit,
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -241,6 +246,7 @@ abstract class SessionModelTestFixture {
         Dispatchers.setMain(main)
         try {
             val store = ViewModelStore()
+            var modelScopeJob: Job? = null
             val resources = mutableListOf<Resource>()
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
             val drafts = PersonalInstructionsDraftStore(context, temporary.newFolder(), dispatcher)
@@ -304,12 +310,17 @@ abstract class SessionModelTestFixture {
                                         }
                                     },
                                 )[SessionModel::class.java]
+                            modelScopeJob = model.viewModelScope.coroutineContext[Job]
                             block(model, resources)
                         } finally {
                             try {
                                 store.clear()
                             } finally {
-                                runCurrent()
+                                try {
+                                    afterClear()
+                                } finally {
+                                    drainScopeJobs(listOfNotNull(modelScopeJob) + extraScopes())
+                                }
                             }
                         }
                     } finally {
@@ -536,16 +547,22 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                     else -> null
                 }
             }
-            releaseLatches(releaseSubmission) {
-                check(
-                    configure = {
-                        it.conversationActions = fixture.service.conversationActions
-                        it.update = { throw httpError(401) }
-                    },
-                ) { model, _ ->
+            val trackedScopes = mutableListOf<Job>()
+            check(
+                configure = {
+                    it.conversationActions = fixture.service.conversationActions
+                    it.update = { throw httpError(401) }
+                },
+                afterClear = { fixture.close() },
+                extraScopes = { trackedScopes },
+            ) { model, _ ->
+                releaseLatches(releaseSubmission) {
                     runCurrent()
                     val original = model.readyWorkspace()
-                    val actions = requireNotNull(original.actionCards?.codexResets)
+                    val actions =
+                        requireNotNull(original.actionCards?.codexResets).also {
+                            it.viewModelScope.coroutineContext[Job]?.let(trackedScopes::add)
+                        }
                     actions.reset(codexResetRequest, requireNotNull(actions.readAccount().account))
                     submissionStarted.await()
 
@@ -559,6 +576,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                     val resumed =
                         requireNotNull(ready.actionCards?.codexResets).also {
                             assertNotSame(actions, it)
+                            it.viewModelScope.coroutineContext[Job]?.let(trackedScopes::add)
                         }
                     releaseSubmission.countDown()
                     val reloaded = resumed.readAccount()
@@ -602,17 +620,25 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
 
     private fun verifySharedDirectoryInvalidation(accountsFirst: Boolean) {
         ConnectorApiFixture().use { fixture ->
+            val trackedScopes = mutableListOf<Job>()
             check(
                 configure = {
                     it.connectors = fixture.service
                     it.enableMailDrafts()
                 },
+                afterClear = { fixture.close() },
+                extraScopes = { trackedScopes },
             ) { model, _ ->
                 runCurrent()
                 val ready = model.readyWorkspace()
-                val directory = checkNotNull(ready.connectors)
+                val directory =
+                    checkNotNull(ready.connectors).also {
+                        it.viewModelScope.coroutineContext[Job]?.let(trackedScopes::add)
+                    }
                 val transcript =
-                    checkNotNull(ready.actionCards?.connectors?.authorization).authorization
+                    checkNotNull(ready.actionCards?.connectors?.authorization).authorization.also {
+                        it.viewModelScope.coroutineContext[Job]?.let(trackedScopes::add)
+                    }
                 val mail = checkNotNull(ready.actionCards.mailReconnectAuthorization)
                 assertSame(transcript, mail)
                 assertNotSame(directory, transcript)
