@@ -12,12 +12,17 @@ import {
 import type { SandboxIrohTransport } from "@okouai/db/jsonb-contracts/sandbox-node";
 import { activeAgentRuns } from "./active-agent-run";
 
-/**
- * One pending lease per live sandbox. The historical pipe_id and pipe_exp
- * columns store a lease identifier and expiry.
- * Completion removes the lease with the Run. A new publisher cannot take
- * over an existing publisher's address or extend its lease.
- */
+// Draining Guests still send lease renewals. Run registrations leave these
+// columns null. Drop them after the last pre-registration Runner exits.
+function outgoingGuestColumns() {
+  return {
+    leaseId: text("pipe_id"),
+    expiresAtSeconds: integer("pipe_exp"),
+    leaseUntil: timestamp("lease_until"),
+  };
+}
+
+// One Agent service per Run. Removing the active Run retires all its publications.
 export const sandboxNodes = pgTable("sandbox_nodes", {
   runId: uuid("run_id")
     .primaryKey()
@@ -31,14 +36,12 @@ export const sandboxNodes = pgTable("sandbox_nodes", {
   runnerGeneration: bigint("runner_generation", { mode: "number" }).notNull(),
   runnerId: uuid("runner_id").notNull(),
   targets: text("targets").array().notNull(),
-  leaseId: text("pipe_id").notNull(),
-  expiresAtSeconds: integer("pipe_exp").notNull(),
+  ...outgoingGuestColumns(),
   irohTransport: jsonb("iroh_transport").$type<SandboxIrohTransport>(),
-  claimed: boolean("claimed").notNull().default(false),
-  leaseUntil: timestamp("lease_until").notNull(),
+  claimed: boolean("claimed"),
 });
 
-// Each loopback port has its own single-use publication, independent of Agent Context.
+// Each loopback port has its own publication, independent of Agent Context.
 // nodeId identifies the publisher so a late release cannot remove its successor.
 export const sandboxPorts = pgTable(
   "sandbox_ports",
@@ -55,11 +58,9 @@ export const sandboxPorts = pgTable(
     nodeId: uuid("node_id").notNull(),
     runnerGeneration: bigint("runner_generation", { mode: "number" }).notNull(),
     runnerId: uuid("runner_id").notNull(),
-    leaseId: text("pipe_id").notNull(),
-    expiresAtSeconds: integer("pipe_exp").notNull(),
+    ...outgoingGuestColumns(),
     irohTransport: jsonb("iroh_transport").$type<SandboxIrohTransport>(),
-    claimed: boolean("claimed").notNull(),
-    leaseUntil: timestamp("lease_until").notNull(),
+    claimed: boolean("claimed"),
   },
   (table) => {
     return [primaryKey({ columns: [table.runId, table.port] })];

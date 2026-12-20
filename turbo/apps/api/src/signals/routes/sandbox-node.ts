@@ -7,6 +7,7 @@ import {
   eq,
   exists,
   gt,
+  isNull,
   lte,
   inArray,
   isNotNull,
@@ -27,7 +28,7 @@ import { organizationAuthContext$ } from "../auth/auth-context";
 import { authRoute } from "../auth/auth-route";
 import { setResHeader$ } from "../context/hono";
 import { bodyResultOf } from "../context/request";
-import { writeDb$ } from "../external/db";
+import { db$, writeDb$ } from "../external/db";
 import type { RouteEntry } from "../route-entry";
 import { nodeTicketPublicKeys, signNodeTicket } from "../services/node-ticket";
 import {
@@ -35,7 +36,7 @@ import {
   verifySandboxIrohTransport,
 } from "../services/iroh-transport";
 
-const LEASE_SECONDS = 60;
+const SANDBOX_TICKET_SECONDS = 60;
 const offerBody$ = bodyResultOf(nodeTunnelContract.offerSandbox);
 const releaseBody$ = bodyResultOf(nodeTunnelContract.releaseSandbox);
 const unavailable = () => {
@@ -46,8 +47,7 @@ const occupied = {
   body: {
     error: {
       code: "SANDBOX_NODE_BUSY",
-      message:
-        "This service already has a publisher or its previous lease expired.",
+      message: "This service already has a publisher.",
     },
   },
 } as const;
@@ -98,8 +98,7 @@ const authorizeSandbox$ = command(
     auth: Principal,
     offer: {
       nodeId: string;
-      leaseId: string;
-      exp: number;
+      exp: number | null;
       irohTransport: StoredSandboxIroh | null;
     },
     scope: readonly ["svc:agent"] | readonly [`tcp://127.0.0.1:${number}`],
@@ -119,8 +118,11 @@ const authorizeSandbox$ = command(
       signal,
     );
     signal.throwIfAborted();
+    if (!relay) {
+      return irohRelayUnavailable;
+    }
     const issuedAt = Math.floor(now() / 1000);
-    if (offer.exp <= issuedAt) {
+    if (offer.exp !== null && offer.exp <= issuedAt) {
       return unavailable();
     }
     const ticket = signNodeTicket(
@@ -128,15 +130,15 @@ const authorizeSandbox$ = command(
         nodeId,
         orgId: auth.orgId,
         userId: auth.userId,
-        maxTtlSeconds: offer.exp - issuedAt,
+        maxTtlSeconds:
+          offer.exp === null
+            ? SANDBOX_TICKET_SECONDS
+            : Math.min(SANDBOX_TICKET_SECONDS, offer.exp - issuedAt),
         scope,
         endpointId: transport.endpointId,
       },
       issuedAt,
     );
-    if (!relay) {
-      return irohRelayUnavailable;
-    }
     return {
       status: 200 as const,
       body: {
@@ -163,38 +165,42 @@ function offeredPort(targets: readonly string[]) {
   return tcpTarget ? Number(tcpTarget.split(":").at(-1)) : undefined;
 }
 
-const offerTransport$ = command(
-  async (
-    { set },
-    auth: { orgId: string; userId: string },
-    instant: number,
-    signal: AbortSignal,
-  ) => {
-    const session = await set(
-      resolveIrohRelaySession$,
-      {
-        userId: auth.userId,
-        orgId: auth.orgId,
-      },
-      signal,
-    );
-    signal.throwIfAborted();
-    if (!session) {
-      return undefined;
-    }
-    const leaseId = randomUUID();
+// Remove after the pre-registration Guest and rollback images have drained.
+function outgoingGuestFields(
+  registration: "run" | undefined,
+  instant: number,
+  agent: boolean,
+) {
+  if (registration === "run") {
     return {
-      id: leaseId,
-      exp: Math.floor(instant / 1000) + LEASE_SECONDS,
-      credentials: {
-        leaseId,
-        subject: auth.orgId + ":" + auth.userId,
-        irohRelays: [...session.relayUrls],
-        irohRelayToken: session.relayToken,
-      },
+      leaseId: null,
+      expiresAtSeconds: null,
+      leaseUntil: null,
+      claimed: null,
     };
-  },
-);
+  }
+  return {
+    leaseId: randomUUID(),
+    expiresAtSeconds: Math.floor(instant / 1000) + 60,
+    leaseUntil: new Date(instant + 60_000),
+    claimed: agent,
+  };
+}
+
+function matchesAssignment(
+  auth: Principal,
+  runId: string,
+  owner:
+    | { runnerId: string; runnerGeneration: number }
+    | typeof nodes
+    | typeof ports,
+) {
+  return and(
+    ownedRun(auth, runId),
+    eq(runs.runnerId, owner.runnerId),
+    eq(runs.runnerHeartbeatGeneration, owner.runnerGeneration),
+  );
+}
 
 const offer$ = command(async ({ get, set }, signal: AbortSignal) => {
   set(setResHeader$, "Cache-Control", "private, no-store");
@@ -210,6 +216,7 @@ const offer$ = command(async ({ get, set }, signal: AbortSignal) => {
   const {
     nodeId,
     targets,
+    registration,
     previousLeaseId: previous,
     irohTransport,
   } = body.data;
@@ -236,22 +243,37 @@ const offer$ = command(async ({ get, set }, signal: AbortSignal) => {
     return unavailable();
   }
   const tcpPort = offeredPort(targets);
-  const transport = await set(offerTransport$, auth, instant, signal);
-  if (!transport) {
+  if (registration && previous) {
+    return occupied;
+  }
+  const session = await set(resolveIrohRelaySession$, auth, signal);
+  signal.throwIfAborted();
+  if (!session) {
     return irohRelayUnavailable;
   }
   const values = {
     nodeId,
     runnerId: assignment.runnerId,
     runnerGeneration: assignment.generation,
-    leaseId: transport.id,
-    expiresAtSeconds: transport.exp,
     irohTransport: verified,
-    claimed: tcpPort === undefined,
-    leaseUntil: new Date(instant + LEASE_SECONDS * 1000),
+    ...outgoingGuestFields(registration, instant, tcpPort === undefined),
   };
-  // The original agent slot stays isolated from independently owned TCP leases.
   const table = tcpPort === undefined ? nodes : ports;
+  // An old assignment may still have a row. Never let a late request for
+  // that assignment replace the current publisher.
+  const replaceable = and(
+    or(
+      lte(table.leaseUntil, new Date(instant)),
+      ne(table.runnerId, assignment.runnerId),
+      ne(table.runnerGeneration, assignment.generation),
+    ),
+    exists(
+      db
+        .select({ id: runs.runId })
+        .from(runs)
+        .where(matchesAssignment(auth, runId, values)),
+    ),
+  );
   const result = previous
     ? await db
         .update(table)
@@ -274,7 +296,7 @@ const offer$ = command(async ({ get, set }, signal: AbortSignal) => {
           .onConflictDoUpdate({
             target: nodes.runId,
             set: { ...values, targets },
-            setWhere: lte(nodes.leaseUntil, new Date(instant)),
+            setWhere: replaceable,
           })
       : await db
           .insert(ports)
@@ -282,7 +304,7 @@ const offer$ = command(async ({ get, set }, signal: AbortSignal) => {
           .onConflictDoUpdate({
             target: [ports.runId, ports.port],
             set: values,
-            setWhere: lte(ports.leaseUntil, new Date(instant)),
+            setWhere: replaceable,
           });
   signal.throwIfAborted();
   if (!result.rowCount) {
@@ -293,9 +315,14 @@ const offer$ = command(async ({ get, set }, signal: AbortSignal) => {
     body: {
       runId,
       nodeId,
-      leaseSeconds: LEASE_SECONDS,
+      ...(values.leaseId && {
+        leaseSeconds: 60,
+        leaseId: values.leaseId,
+      }),
       keys: nodeTicketPublicKeys(),
-      ...transport.credentials,
+      subject: auth.orgId + ":" + auth.userId,
+      irohRelays: [...session.relayUrls],
+      irohRelayToken: session.relayToken,
     },
   };
 });
@@ -346,20 +373,21 @@ const openPort$ = command(async ({ get, set }, signal: AbortSignal) => {
     return unavailable();
   }
   signal.throwIfAborted();
-  const db = set(writeDb$);
+  const db = get(db$);
   const instant = now();
-  // One conditional write authorizes both live Runs and consumes the pending publication.
   const [offer] = await db
-    .update(ports)
-    .set({ claimed: true })
+    .select({
+      nodeId: ports.nodeId,
+      exp: ports.expiresAtSeconds,
+      irohTransport: ports.irohTransport,
+    })
+    .from(ports)
     .where(
       and(
         isNotNull(ports.irohTransport),
         eq(ports.runId, runId),
         eq(ports.port, port),
-        eq(ports.claimed, false),
-        gt(ports.leaseUntil, new Date(instant)),
-        gt(ports.expiresAtSeconds, Math.floor(instant / 1000)),
+        or(isNull(ports.leaseUntil), gt(ports.leaseUntil, new Date(instant))),
         exists(
           db
             .select({ id: runs.runId })
@@ -370,22 +398,10 @@ const openPort$ = command(async ({ get, set }, signal: AbortSignal) => {
           db
             .select({ id: runs.runId })
             .from(runs)
-            .where(
-              and(
-                ownedRun(auth, runId),
-                eq(runs.runnerId, ports.runnerId),
-                eq(runs.runnerHeartbeatGeneration, ports.runnerGeneration),
-              ),
-            ),
+            .where(matchesAssignment(auth, runId, ports)),
         ),
       ),
-    )
-    .returning({
-      nodeId: ports.nodeId,
-      leaseId: ports.leaseId,
-      exp: ports.expiresAtSeconds,
-      irohTransport: ports.irohTransport,
-    });
+    );
   signal.throwIfAborted();
   if (!offer) {
     return unavailable();
@@ -415,7 +431,7 @@ const openContext$ = command(async ({ get, set }, signal: AbortSignal) => {
     return unavailable();
   }
   signal.throwIfAborted();
-  const db = set(writeDb$);
+  const db = get(db$);
   const instant = now();
   const input = alias(chatEvents, "queued_input");
   // An agent-initiated Run inherits eligibility from the original queued
@@ -442,54 +458,40 @@ const openContext$ = command(async ({ get, set }, signal: AbortSignal) => {
           ),
       )
     : undefined;
-  // Keep the exact offer identity for the Guest audience as we consume
-  // the targets. Never let a concurrent rotation substitute a different lease.
-  const pending = alias(nodes, "pending");
   const [offer] = await db
-    .update(nodes)
-    .set({ targets: [] })
-    .from(pending)
+    .select({
+      nodeId: nodes.nodeId,
+      leaseId: nodes.leaseId,
+      exp: nodes.expiresAtSeconds,
+      targets: nodes.targets,
+      irohTransport: nodes.irohTransport,
+    })
+    .from(nodes)
     .where(
       and(
         isNotNull(nodes.irohTransport),
         eq(nodes.runId, runId),
-        eq(pending.runId, nodes.runId),
-        eq(pending.leaseId, nodes.leaseId),
         source,
         or(
           eq(nodes.targets, ["svc:agent:context"]),
           peer ? eq(nodes.targets, ["svc:agent"]) : undefined,
         ),
-        gt(nodes.leaseUntil, new Date(instant)),
-        gt(nodes.expiresAtSeconds, Math.floor(instant / 1000)),
+        or(isNull(nodes.leaseUntil), gt(nodes.leaseUntil, new Date(instant))),
         exists(
           db
             .select({ id: runs.runId })
             .from(runs)
-            .where(
-              and(
-                ownedRun(auth, runId),
-                eq(runs.runnerId, nodes.runnerId),
-                eq(runs.runnerHeartbeatGeneration, nodes.runnerGeneration),
-              ),
-            ),
+            .where(matchesAssignment(auth, runId, nodes)),
         ),
       ),
-    )
-    .returning({
-      nodeId: nodes.nodeId,
-      leaseId: nodes.leaseId,
-      exp: nodes.expiresAtSeconds,
-      targets: pending.targets,
-      irohTransport: nodes.irohTransport,
-    });
+    );
   signal.throwIfAborted();
   if (!offer) {
     return unavailable();
   }
   const nodeId =
     offer.targets[0] === "svc:agent:context"
-      ? `context:${runId}:${offer.nodeId}:${offer.leaseId}`
+      ? `context:${runId}:${offer.nodeId}${offer.leaseId ? ":" + offer.leaseId : ""}`
       : `sandbox:${runId}:${offer.nodeId}`;
   return set(
     authorizeSandbox$,

@@ -15,7 +15,7 @@ import {
 import { accept, testContext } from "../../../__tests__/test-context";
 import { setupApp } from "../../../__tests__/test-helpers";
 import { mockOptionalEnv } from "../../../lib/env";
-import { now } from "../../../lib/time";
+import { now, withMockNowForTest } from "../../../lib/time";
 
 import { nodeTunnelRoutes } from "../node-tunnel";
 
@@ -45,7 +45,7 @@ describe("Sandbox tunnel grants", () => {
   const runs = createRunsApi(context);
   const chatFixture = createChatEventsFixture(context);
   const webhooks = createWebhookCallbackApi(context);
-  it("binds single-use context and bidirectional port claims to the signed Sandbox publication", async () => {
+  it("issues independent context and port tickets for each active Sandbox publication", async () => {
     const member = bdd.user();
     const identity = orgActor(member);
     bdd.acceptStorageWrites();
@@ -189,12 +189,55 @@ describe("Sandbox tunnel grants", () => {
     expect(onContextOffer.body.irohRelays).toStrictEqual(standardRelayUrls);
     expect(onContextOffer.body.irohRelayToken).toMatch(/^okr1\./u);
 
-    const onContext = await accept(
+    // A Guest still draining from the previous release expects the rotated audience.
+    const legacy = await accept(
       tunnel.openAgentContext({ headers: sessionHeaders, body: { runId } }),
       [200],
     );
+    expect(legacy.body.v3.target.nodeId).toBe(
+      `context:${runId}:${nodeId}:${onContextOffer.body.leaseId}`,
+    );
+    await accept(
+      tunnel.releaseSandbox({ headers: runHeaders, body: { nodeId } }),
+      [200],
+    );
+    const current = randomUUID();
+    const publishContext = (id: string) => {
+      return tunnel.offerSandbox({
+        headers: runHeaders,
+        body: {
+          registration: "run",
+          nodeId: id,
+          targets: ["svc:agent:context"],
+          irohTransport: signSandboxTransport(`sandbox:${runId}:${id}`),
+        },
+      });
+    };
+    const registered = await accept(publishContext(current), [200]);
+    expect(registered.body.leaseId).toBeUndefined();
+    expect(registered.body.leaseSeconds).toBeUndefined();
+    await accept(publishContext(randomUUID()), [409]);
+    // A late release by the previous owner must not retire the replacement.
+    await accept(
+      tunnel.releaseSandbox({ headers: runHeaders, body: { nodeId } }),
+      [200],
+    );
+    const openContext = () => {
+      return accept(
+        tunnel.openAgentContext({ headers: sessionHeaders, body: { runId } }),
+        [200],
+      );
+    };
+    const [onContext, second] = await Promise.all([
+      openContext(),
+      openContext(),
+    ]);
+    expect(second.body.authorization.ticket).not.toBe(
+      onContext.body.authorization.ticket,
+    );
+    expect(second.body.v3.target.nodeId).toBe(onContext.body.v3.target.nodeId);
     expect(onContext.body.v3.target).toMatchObject({
-      nodeId: `context:${runId}:${nodeId}:${onContextOffer.body.leaseId}`,
+      nodeId: `context:${runId}:${current}`,
       endpointId,
       relayUrls: standardRelayUrlsWithWnamHome,
       directAddrs: ["127.0.0.1:41234"],
@@ -208,15 +251,21 @@ describe("Sandbox tunnel grants", () => {
     );
     expect(onClaims).toMatchObject({ eid: endpointId, scope: ["svc:agent"] });
 
-    await accept(
-      tunnel.openAgentContext({ headers: sessionHeaders, body: { runId } }),
-      [404],
+    const later = now() + 120_000;
+    const reconnected = await withMockNowForTest(later, openContext);
+    expect(reconnected.body.authorization.ticketExp).toBe(
+      Math.floor(later / 1000) + 60,
     );
+    expect(reconnected.body.v3.target.nodeId).toBe(
+      onContext.body.v3.target.nodeId,
+    );
+
     const portNodeId = randomUUID();
     await accept(
       tunnel.offerSandbox({
         headers: runHeaders,
         body: {
+          registration: "run",
           nodeId: portNodeId,
           targets: ["tcp://127.0.0.1:8080"],
           irohTransport: signSandboxTransport(`sandbox:${runId}:${portNodeId}`),
@@ -245,8 +294,12 @@ describe("Sandbox tunnel grants", () => {
 
     // Releasing an independently owned slot must leave the TCP publication live.
     await accept(
-      tunnel.releaseSandbox({ headers: runHeaders, body: { nodeId } }),
+      tunnel.releaseSandbox({ headers: runHeaders, body: { nodeId: current } }),
       [200],
+    );
+    await accept(
+      tunnel.openAgentContext({ headers: sessionHeaders, body: { runId } }),
+      [404],
     );
     const onPort = await accept(
       tunnel.openSandboxPort({
@@ -274,10 +327,20 @@ describe("Sandbox tunnel grants", () => {
     });
 
     const peerHeaders = { authorization: `Bearer ${peerToken}` };
-    await accept(
+    const reopened = await accept(
       tunnel.openSandboxPort({
         headers: peerHeaders,
         body: { runId, port: 8080 },
+      }),
+      [200],
+    );
+    expect(reopened.body.authorization.ticket).not.toBe(
+      onPort.body.authorization.ticket,
+    );
+    await accept(
+      tunnel.openSandboxPort({
+        headers: peerHeaders,
+        body: { runId, port: 8081 },
       }),
       [404],
     );
@@ -286,6 +349,7 @@ describe("Sandbox tunnel grants", () => {
       return tunnel.offerSandbox({
         headers: peerHeaders,
         body: {
+          registration: "run",
           nodeId: peerNodeId,
           targets: ["tcp://127.0.0.1:9090"],
           irohTransport: signSandboxTransport(

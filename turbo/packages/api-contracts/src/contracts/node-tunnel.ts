@@ -141,22 +141,20 @@ const sandboxErrors = {
   404: apiErrorSchema,
   409: apiErrorSchema,
 };
-const sandboxLease = object({
+const sandboxOfferSchema = object({
   runId: uuid(),
   nodeId: uuid(),
-  leaseSeconds: number().int().positive(),
+  // Only returned to Guests started before run-scoped registration.
+  leaseSeconds: number().int().positive().optional(),
+  leaseId: uuid().optional(),
   keys: array(
     object({ kid: string(), publicKey: string().regex(/^[A-Za-z0-9_-]{43}$/) }),
   ),
-});
-
-const sandboxOfferSchema = sandboxLease.extend({
-  leaseId: uuid(),
   subject: string().min(1),
   irohRelays: array(irohRelayUrlSchema).min(1),
   irohRelayToken: string().min(1),
 });
-const sandboxClaimSchema = object({
+const sandboxConnectionSchema = object({
   authorization: sandboxAuthorizationSchema,
   v3: sandboxV3ConnectSchema,
 });
@@ -171,11 +169,11 @@ export const nodeTunnelContract = initContract().router({
       port: number().int().min(1).max(65535),
     }).strict(),
     responses: {
-      200: sandboxClaimSchema,
+      200: sandboxConnectionSchema,
       ...sandboxErrors,
       503: apiErrorSchema,
     },
-    summary: "Claim one published loopback port on another running Sandbox",
+    summary: "Connect to a published loopback port on another running Sandbox",
   },
   openAgentContext: {
     method: "POST",
@@ -185,12 +183,12 @@ export const nodeTunnelContract = initContract().router({
       runId: uuid(),
     }).strict(),
     responses: {
-      200: sandboxClaimSchema,
+      200: sandboxConnectionSchema,
       ...sandboxErrors,
       503: apiErrorSchema,
     },
     summary:
-      "Claim read-only context as a browser session or the agent service as a peer Run",
+      "Open read-only context as a browser session or the agent service as a peer Run",
   },
   offerSandbox: {
     method: "POST",
@@ -198,8 +196,9 @@ export const nodeTunnelContract = initContract().router({
     headers: authHeadersSchema,
     body: object({
       nodeId: uuid(),
+      registration: literal("run").optional(),
       previousLeaseId: uuid().optional(),
-      targets: array(sandboxTargetSchema).min(1).max(32),
+      targets: array(sandboxTargetSchema).length(1),
       irohTransport: irohSandboxTransportSchema,
     }).strict(),
     responses: {
@@ -207,7 +206,7 @@ export const nodeTunnelContract = initContract().router({
       ...sandboxErrors,
       503: apiErrorSchema,
     },
-    summary: "Register or renew a publication on the current running Sandbox",
+    summary: "Register a service on the current running Sandbox",
   },
   releaseSandbox: {
     method: "POST",

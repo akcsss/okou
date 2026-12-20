@@ -21,10 +21,10 @@ a unique 32-bit big-endian stream ID. A zero-length record signals FIN.
 To cancel even under backpressure, the CLI writes the ID to the existing
 control socket or child stdin. IDs and records stay on the local machine.
 
-A V3 Sandbox advertises its own iroh endpoint. The API returns an opaque
-lease ID, subject and relay credentials. Rotation names the previous lease.
-A claim must match the published transport and returns an endpoint-bound
-ticket and iroh addresses.
+A Sandbox shares one inbound iroh endpoint across the Run's publishers.
+The API verifies each registration and returns the subject, ticket verification
+keys and relay credentials. Each connection gets a fresh endpoint-bound
+ticket and iroh addresses. Concurrent viewers can use the same registration.
 
 ### Browser loopback adapter
 
@@ -652,21 +652,21 @@ dial an authorized endpoint. The Rust process owns the QUIC sessions.
 The Guest provides its ordinary Run token placeholder. The existing MITM
 proxy resolves it only for the bound API origin. No interactive login or
 long-lived node credential is involved. Only the Run's `OKOU_TOKEN` with `sandbox-node:publish`
-can register, rotate or release that node. No Desktop enrollment or device approval is needed.
+can register or release a publication. No Desktop enrollment or device approval is needed.
 
-Manual publications register a lease. Neither browser sessions nor
+Neither browser sessions nor
 personal API tokens can connect to a registered loopback port, including
 `--agent-port`, even for the Run owner.
 
 ### Read-only agent context
 
-A turn-scoped publisher owns the agent lease. Independent TCP publishers
-can run alongside it. An explicit `--agent-port` competes for the agent slot. The exact offer marker `svc:agent:context` identifies
-the built-in producer. It opens no port. Browser sessions can claim only
-this marker. `POST /api/node-tunnel/sandbox/context` consumes it once after checking
-Run ownership, assignment, generation and lease. Its `svc:agent` ticket uses
-a separate audience bound to the Run, publisher and lease. Reconnection
-requires another authorized claim.
+A turn-scoped publisher owns the agent slot. Independent TCP publishers
+can run alongside it. An explicit `--agent-port` competes for the agent slot.
+Only the built-in producer registers `svc:agent:context`. It opens no port.
+Browser sessions can request only this service. Each call to
+`POST /api/node-tunnel/sandbox/context` checks Run ownership and the current
+Runner assignment and generation. The built-in service's `svc:agent` ticket
+has a separate audience bound to the Run and publisher.
 
 Each newline-delimited JSON frame carries the runtime name, token usage
 (`input`), window size (`window`) and visible UTF-8 byte counts by category
@@ -735,11 +735,11 @@ by Run ID using iroh.
 3. To reverse the direction, publish in B and use B's Run ID in A.
    Stopping a publisher closes its sessions and leaves other publishers running.
 
-`POST /api/node-tunnel/sandbox/port` atomically checks both Runs and claims
-one pending offer for the exact published loopback port. The API issues a
-ticket scoped to that canonical TCP target and publisher. Reconnecting
-requires a new claim. The caller cannot
-choose a remote host, access the agent slot through this TCP claim or fall back to a device.
+`POST /api/node-tunnel/sandbox/port` checks both Runs and the exact published
+loopback port in a single read. The API issues a ticket scoped to that
+canonical TCP target and publisher. Reconnecting requires fresh authorization.
+The caller cannot choose a remote host, access the agent slot through the
+port endpoint or fall back to a device.
 
 For the agent slot, use
 `okou remote pipe 4000 --run-id <A> --service svc:agent --reason "Observe A"`.
@@ -748,17 +748,23 @@ Runs, including the original admission receipt for a delegated caller. It
 accepts either the built-in read-only context or an explicitly published
 `--agent-port`. The latter uses the Guest's `sandbox:<runId>:<nodeId>`
 audience and carries the publisher's protocol. Both tickets authorize only
-`svc:agent`. A claim consumes one offer even when a browser and a peer race.
+`svc:agent`. A browser and an eligible peer can connect concurrently.
 No TCP port, host override or device approval grants agent access.
 
 ### Assignment and lifecycle
 
 - `POST /api/node-tunnel/sandbox/offer` derives the Run and owner from the
-  agent token and checks that the Run is active and has a Runner. Each TCP port and the agent
-  slot have independent leases with one publisher each. The API verifies
-  a fresh signed endpoint proof before accepting a publication.
-- The publisher rotates idle offers after 40 seconds. Replacement requires
-  the previous lease ID, publisher instance and matching Runner assignment
-  and generation. An unreachable publisher loses its lease after 60 seconds.
-- `POST /api/node-tunnel/sandbox/release` removes the matching instance.
-  Run completion also deletes the registration.
+  agent token and checks that the Run is active and assigned. The Guest sends
+  `registration: "run"` once per target with a fresh signed endpoint proof.
+  Each port and the agent slot have one publisher each. Their registrations
+  last until release, reassignment or removal of the active Run.
+- Each connection requires its own access check. Reading a registration
+  leaves it available. The ticket permits admission and opening new streams
+  for up to 60 seconds. An existing stream can continue past ticket expiry.
+- The shared endpoint uses the ticket audience to select the local publisher.
+  The publisher verifies the signature, exact audience, subject, endpoint,
+  scope and expiry before accepting a session.
+- Closing the local registration socket retires its publisher and closes
+  its sessions. `POST /api/node-tunnel/sandbox/release` removes registrations
+  matching the Run and publisher instance. Removing the active Run also
+  deletes its registrations.

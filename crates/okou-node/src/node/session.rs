@@ -157,26 +157,48 @@ pub async fn run_iroh(
         endpoint_id,
         path: path_info.transport_path.to_string(),
     };
-    run_iroh_connection(conn, ctx, kind, Some(endpoint)).await
+    run_iroh_connection(conn, ctx, kind, Some(endpoint), None).await
 }
 
-/// Runs a Sandbox [`super::sandbox::Publication`] session over a native `iroh` QUIC connection (Okou Tunnel v3).
-pub async fn run_iroh_sandbox(
+// The unsigned audience is only a routing hint. The selected publisher verifies
+// the whole ticket, including audience, endpoint, subject and scope, as usual.
+fn publisher_hint(ticket: &str) -> Option<String> {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    #[derive(serde::Deserialize)]
+    struct Hint {
+        aud: String,
+    }
+    let payload = URL_SAFE_NO_PAD.decode(ticket.split('.').nth(1)?).ok()?;
+    Some(serde_json::from_slice::<Hint>(&payload).ok()?.aud)
+}
+
+pub(crate) async fn run_iroh_sandbox(
     conn: iroh::endpoint::Connection,
-    ctx: Arc<NodeContext>,
-    publication: Arc<super::sandbox::Publication>,
+    publications: Arc<super::sandbox::Publications>,
 ) -> String {
-    let Some(endpoint_id) = ctx.endpoint_id() else {
-        conn.close(
-            iroh::endpoint::VarInt::from_u32(503),
-            b"endpoint_uninitialized",
-        );
+    let mut hello = match receive_hello(&conn).await {
+        Ok(hello) => hello,
+        Err(reason) => return reason,
+    };
+    let Some(entry) = publisher_hint(&hello.ticket).and_then(|aud| publications.lookup(&aud))
+    else {
+        return reject_session(&mut hello.control, "wrong_audience", "Unknown publisher").await;
+    };
+    let Some(endpoint_id) = entry.ctx.endpoint_id() else {
         return "endpoint_uninitialized".into();
     };
-    let path_info = describe_connection_path(&conn);
-    let bound =
-        Arc::new(publication.with_iroh_binding(endpoint_id, path_info.transport_path.to_string()));
-    run_iroh_connection(conn, ctx, LinkKind::Sandbox(bound), None).await
+    let path = describe_connection_path(&conn);
+    let bound = entry
+        .service
+        .with_iroh_binding(endpoint_id, path.transport_path.to_string());
+    run_iroh_connection(
+        conn,
+        entry.ctx,
+        LinkKind::Sandbox(Arc::new(bound)),
+        None,
+        Some(hello),
+    )
+    .await
 }
 
 async fn run_iroh_connection(
@@ -184,11 +206,12 @@ async fn run_iroh_connection(
     ctx: Arc<NodeContext>,
     kind: LinkKind,
     endpoint: Option<iroh::Endpoint>,
+    hello: Option<Hello>,
 ) -> String {
     let session_token = ctx.session_token();
     let (code, reason) = tokio::select! {
         _ = session_token.cancelled() => (403, ctx.cancel_reason().to_string()),
-        reason = serve_session(ctx.clone(), kind, endpoint, conn.clone()) => (0, reason),
+        reason = serve_session(ctx.clone(), kind, endpoint, conn.clone(), hello) => (0, reason),
     };
     conn.close(iroh::endpoint::VarInt::from_u32(code), reason.as_bytes());
     reason
@@ -215,18 +238,21 @@ async fn reject(stream: &mut TunnelStream, code: &str, message: &str) -> String 
     format!("rejected: {code}")
 }
 
-// Sandbox and stand-alone test endpoints have no host presence channel.
-async fn serve_session(
-    ctx: Arc<NodeContext>,
-    kind: LinkKind,
-    endpoint: Option<iroh::Endpoint>,
-    connection: iroh::endpoint::Connection,
-) -> String {
+struct Hello {
+    started: Instant,
+    control: TunnelStream,
+    versions: [u32; 2],
+    ticket: String,
+    client: super::frame::ClientInfo,
+    watch_relay: bool,
+}
+
+async fn receive_hello(connection: &iroh::endpoint::Connection) -> Result<Hello, String> {
     let started = Instant::now();
     let deadline = started + HANDSHAKE_TIMEOUT;
     let Ok(Ok((send, recv))) = tokio::time::timeout_at(deadline, connection.accept_bi()).await
     else {
-        return "handshake timed out".into();
+        return Err("handshake timed out".into());
     };
     let mut control = tokio::io::join(recv, send);
     let hello = tokio::time::timeout_at(deadline, read_json(&mut control)).await;
@@ -237,8 +263,41 @@ async fn serve_session(
         watch_relay,
     })) = hello
     else {
-        return reject_session(&mut control, "protocol_error", "Expected hello").await;
+        return Err(reject_session(&mut control, "protocol_error", "Expected hello").await);
     };
+    Ok(Hello {
+        started,
+        control,
+        versions,
+        ticket,
+        client,
+        watch_relay,
+    })
+}
+
+// Sandbox and stand-alone test endpoints have no host presence channel.
+async fn serve_session(
+    ctx: Arc<NodeContext>,
+    kind: LinkKind,
+    endpoint: Option<iroh::Endpoint>,
+    connection: iroh::endpoint::Connection,
+    hello: Option<Hello>,
+) -> String {
+    let Hello {
+        started,
+        mut control,
+        versions,
+        ticket,
+        client,
+        watch_relay,
+    } = match hello {
+        Some(hello) => hello,
+        None => match receive_hello(&connection).await {
+            Ok(hello) => hello,
+            Err(reason) => return reason,
+        },
+    };
+    let deadline = started + HANDSHAKE_TIMEOUT;
     let version = super::iroh::CONTROL_VERSION;
     let mut revoked = ctx.agent_revocations.subscribe();
     let claims = match ctx.verify_ticket(&ticket).await {
