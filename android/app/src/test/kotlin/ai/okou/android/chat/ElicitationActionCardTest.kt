@@ -561,7 +561,7 @@ internal class ElicitationActionCardTest : ComposeRuleFixture {
         var renderShare by mutableStateOf(false)
         compose.setContent {
             if (!renderShare) {
-                OkouTheme(dark = true) { renderQaBlocks(block) }
+                OkouTheme(dark = true) { RenderQaBlocks(block) }
             } else {
                 OkouTheme(dark = false) { ConversationShareMessage(message = message) }
             }
@@ -590,7 +590,7 @@ internal class ElicitationActionCardTest : ComposeRuleFixture {
         render(fontScale = 2f) {
             Column {
                 ElicitationActionCard(envForm())
-                renderQaBlocks(block)
+                RenderQaBlocks(block)
             }
         }
         await("Couldn’t check this request. You can still submit.")
@@ -621,7 +621,7 @@ internal class ElicitationActionCardTest : ComposeRuleFixture {
     }
 
     @Composable
-    private fun renderQaBlocks(block: HistoryBlock) {
+    private fun RenderQaBlocks(block: HistoryBlock) {
         UserMessageBlocks(
             blocks = listOf(block),
             style = MaterialTheme.typography.bodyLarge,

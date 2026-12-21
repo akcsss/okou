@@ -445,7 +445,7 @@ internal class StructuredUserMessageLayoutTest : ComposeRuleFixture {
                                         open = { link, _ -> onOpen(link) },
                                         restoreKey = null,
                                         restored = {},
-                                        canOpenTrigger = available,
+                                        canOpenTrigger = { available() },
                                     ),
                             )
                         }
