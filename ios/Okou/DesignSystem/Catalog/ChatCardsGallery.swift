@@ -187,3 +187,157 @@
     }
   }
 #endif
+
+#if STAGING
+  import Darwin
+  import Foundation
+
+  /// Isolated device check on the staging QA branch. Reads only a synthetic local database.
+  @MainActor
+  struct StartupListMeasurement: View {
+    @State private var output = "Preparing local sample"
+    @State private var detail = ""
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 16) {
+        Text(verbatim: "Chat list · PR 58316").font(.headline)
+        Text(verbatim: output).font(.system(.body, design: .monospaced))
+          .accessibilityIdentifier("sample-summary")
+        Text(
+          verbatim:
+            "Allocated heap before and after releasing the startup list. The displayed rows remain in memory."
+        )
+        .font(.caption).accessibilityIdentifier("sample-detail")
+        .accessibilityValue(Text(verbatim: detail))
+      }
+      .padding()
+      .task {
+        do {
+          try await runCheck()
+        } catch {
+          output = "Measurement failed \(error)"
+        }
+      }
+    }
+
+    private func heap() -> Int {
+      var stats = malloc_statistics_t()
+      malloc_zone_statistics(nil, &stats)
+      return Int(stats.size_in_use)
+    }
+
+    private func footprint() -> (current: Int, peak: Int) {
+      var info = task_vm_info_data_t()
+      let capacity = MemoryLayout<task_vm_info_data_t>.stride / MemoryLayout<integer_t>.stride
+      var count = mach_msg_type_number_t(capacity)
+      let result = withUnsafeMutablePointer(to: &info) { pointer in
+        pointer.withMemoryRebound(to: integer_t.self, capacity: capacity) { data in
+          task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), data, &count)
+        }
+      }
+      guard result == KERN_SUCCESS else { return (-1, -1) }
+      return (Int(info.phys_footprint), Int(info.ledger_phys_footprint_peak))
+    }
+
+    private func runCheck() async throws {
+      guard let base = URL(string: "https://example.invalid") else { throw URLError(.badURL) }
+      let env = ProcessInfo.processInfo.environment
+      let mode = env["SEED_CHECK"] ?? "prepare"
+      let sizes = [20, 1000, 5000]
+      let total = Int(env["SEED_COUNT"] ?? "") ?? 1000
+      guard sizes.contains(total) else { throw URLError(.badURL) }
+      let client = APIClient(
+        baseURL: base, clientVersion: "1",
+        bearerToken: {
+          throw URLError(.notConnectedToInternet)
+        })
+      for n in mode == "prepare" ? sizes : [total] {
+        let scope = ChatCacheScope(apiBaseURL: base, userID: "fixture", workspaceID: "size-\(n)")
+        let db = ChatCache(scope: scope, directory: FileManager.default.temporaryDirectory)
+        if mode == "prepare" {
+          let cursor = ChatCacheCursor(eventID: "snap-8000", seqID: 8000)
+          let saved = try await db.replaceThreadList(
+            snapshot: snapshot(n), cursor: cursor, events: [])
+          guard saved else { throw URLError(.cannotCreateFile) }
+        } else {
+          try await measure(db, client: client, mode: mode, n: n)
+        }
+        await db.close()
+      }
+      if mode == "prepare" { output = "Ready 20 1000 5000" }
+    }
+
+    private func measure(_ db: ChatCache, client: APIClient, mode: String, n: Int) async throws {
+      let sync = ChatSync(client: client, cache: db)
+      let commands = ChatCommands(client: client, sync: sync)
+      var results = [String]()
+      var released = [Int]()
+      var visible = 0
+      let start = footprint()
+      for index in 0..<16 {
+        try Task.checkCancellation()
+        let resources = WorkspaceResources(
+          client: client, sync: sync, sleep: { try await Task.sleep(for: $0) })
+        let list = ThreadListStore(
+          client: client, sync: sync, commands: commands, resources: resources,
+          didRefresh: { _ in }, didFail: { _ in })
+        let generation = UUID()
+        await list.restoreCached(forStartup: mode == "control" ? nil : generation)
+        guard !list.threads.isEmpty else { throw URLError(.cannotDecodeRawData) }
+        visible = list.threads.count
+        let held = footprint()
+        let value = heap()
+        switch index % 3 {
+        case 0: list.discardStartupList(for: generation)
+        case 1: list.cancelRefresh()
+        default: list.discardStartupList()
+        }
+        let dropped = heap()
+        let after = footprint()
+        guard list.threads.count == visible else { throw URLError(.cannotParseResponse) }
+        if index > 0 { released.append(value - dropped) }
+        let row = [index, value, dropped, held.current, after.current, after.peak, visible]
+        results.append(row.map { String($0) }.joined(separator: ","))
+        list.close()
+        resources.close()
+        await Task.yield()
+      }
+      let peak = footprint().peak
+      let delta = Double(released.sorted()[released.count / 2]) / 1_048_576
+      detail = (["\(mode),\(n),\(start.current),\(start.peak)"] + results).joined(separator: ";")
+      output = """
+        \(mode) · \(n) cached chats
+        \(visible) rows retained
+        15 trials + 1 warmup
+        Median freed \(String(format: "%.3f", delta)) MiB
+        Peak \(String(format: "%.2f", Double(peak) / 1_048_576)) MiB
+        """
+    }
+
+    private func snapshot(_ n: Int) throws -> Data {
+      var rows = [[String: Any]]()
+      for i in 0..<n {
+        let suffix = String(format: "%02d.%03d", i % 60, i % 777)
+        let stamp = "2026-11-08T12:30:\(suffix)Z"
+        var row: [String: Any] = [
+          "id": String(format: "12345678-0000-4000-8000-%012d", i),
+          "title": i % 9 == 0 ? "📋 计划清单 \(i)" : "Example thread \(i)",
+          "createdAt": stamp, "updatedAt": stamp, "sortAt": stamp,
+          "archived": i % 13 == 8, "hidden": i % 43 == 19, "muted": i % 23 == 3,
+          "modelSettings": [String: Any](), "cloudBrowserEnabled": true
+        ]
+        if i % 5 == 4 { row["projectId"] = "p\(i % 7)" }
+        if i % 41 == 0 {
+          row["pinnedAt"] = stamp
+          row["pinOrder"] = String(format: "a%06d", n - i)
+        }
+        rows.append(row)
+      }
+      let payload: [String: Any] = [
+        "cacheFormat": "projectEvents", "chatThreads": rows, "latestEventId": "snap-8000",
+        "latestSeqId": 8000
+      ]
+      return try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+    }
+  }
+#endif

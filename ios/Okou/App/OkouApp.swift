@@ -95,7 +95,15 @@ struct OkouApp: App {
       Group {
         #if DEBUG || STAGING
           if Self.isChatCardsPreview {
-            NavigationStack { ChatCardsGallery() }
+            #if STAGING
+              if ProcessInfo.processInfo.arguments.contains("--measure-list") {
+                StartupListMeasurement()
+              } else {
+                NavigationStack { ChatCardsGallery() }
+              }
+            #else
+              NavigationStack { ChatCardsGallery() }
+            #endif
           } else if ComputerPicturePreview.enabled {
             ComputerPicturePreview()
           } else if Self.isForYouDeck {
