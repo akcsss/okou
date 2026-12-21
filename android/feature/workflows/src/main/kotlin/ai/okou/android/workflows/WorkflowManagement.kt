@@ -37,6 +37,7 @@ import ai.okou.android.preferences.TimezoneSelectionSheet
 import ai.okou.android.preferences.timezoneLabel
 import ai.okou.android.preferences.timezoneOffsetLabel
 import ai.okou.android.rememberDestinationResumed
+import ai.okou.android.rememberExpiryClock
 import ai.okou.android.rememberSystemTimeFormatRevision
 import ai.okou.android.restoreFormSelection
 import ai.okou.android.workspaceDetailHorizontalInset
@@ -117,6 +118,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.time.Clock
+import kotlin.time.toKotlinInstant
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -466,11 +469,22 @@ internal fun WorkflowEditor(
     onViewConnection: ((String) -> Unit)?,
     restoreConnectionFocus: Boolean,
     onConnectionFocusRestored: () -> Unit,
+    now: () -> kotlin.time.Instant = Clock.System::now,
 ) {
     val editor = editing.draft
     val horizontalPadding = workspaceDetailHorizontalInset(wide)
     val colors = MaterialTheme.colorScheme
     val activeRule = editor as? WorkflowEdit.Rule
+    val schedule = activeRule?.value
+    val invalidOnce =
+        if (
+            schedule?.trigger == EditableTrigger.Schedule &&
+                schedule.frequency == RuleFrequency.Once &&
+                schedule.date != null
+        ) {
+            val deadline = schedule.onceInstant?.toKotlinInstant()
+            deadline == null || deadline <= rememberExpiryClock(listOf(deadline), now)
+        } else false
     val available = !state.writing && detail.canEdit(editor, state.contentEditable)
     val file = editor as? WorkflowEdit.File
     val readOnly = file?.readOnly == true
@@ -500,6 +514,7 @@ internal fun WorkflowEditor(
         }
     val saveEnabled =
         available &&
+            !invalidOnce &&
             editor.canSave &&
             connectionRequired == null &&
             state.issue?.failure != WorkflowWriteFailure.UncertainCreate
@@ -646,8 +661,10 @@ internal fun WorkflowEditor(
                             validation = workflowValidation(WORKFLOW_INSTRUCTION_LIMIT),
                         )
                     }
-                    is WorkflowEditSession.Rule ->
+                    is WorkflowEditSession.Rule -> {
                         WorkflowRuleFields(editing, available, model, inputGuard, fieldFocus)
+                        if (invalidOnce) WorkflowNotice(R.string.workflow_future_time)
+                    }
                 }
             }
         },
@@ -1033,21 +1050,17 @@ private fun WorkflowScheduleFields(
                 WorkflowTimezone(fields.timezone, enabled, fieldFocus) { timezone ->
                     edit { it.copy(timezone = timezone, offset = null) }
                 }
-            if (fields.frequency == RuleFrequency.Once && fields.date != null) {
-                if (fields.offsets.size > 1) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fields.offsets.forEach { offset ->
-                            OkouFilterChip(
-                                selected = offset == fields.offset,
-                                enabled = enabled,
-                                label = { Text(timezoneOffsetLabel(offset)) },
-                                onClick = { edit { it.copy(offset = offset) } },
-                            )
-                        }
+            if (fields.frequency == RuleFrequency.Once && fields.offsets.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    fields.offsets.forEach { offset ->
+                        OkouFilterChip(
+                            selected = offset == fields.offset,
+                            enabled = enabled,
+                            label = { Text(timezoneOffsetLabel(offset)) },
+                            onClick = { edit { it.copy(offset = offset) } },
+                        )
                     }
                 }
-                if (fields.onceInstant?.isAfter(Instant.now()) != true)
-                    WorkflowNotice(R.string.workflow_future_time)
             }
         }
     }
