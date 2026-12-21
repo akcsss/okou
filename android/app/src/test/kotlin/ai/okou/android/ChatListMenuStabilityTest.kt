@@ -1715,13 +1715,12 @@ internal abstract class ChatListInteractionFixture : ComposeRuleFixture {
 
     protected fun swipeAndTrackNextRow(
         first: String = MENU_CHAT_A,
-        nextId: String = MENU_CHAT_B,
         swipeRight: Boolean = false,
         interruptAt: Int = 7,
         onFrame: (() -> Unit)? = null,
         duringExit: ((advanceFrames: (Int) -> Unit) -> Unit)? = null,
     ): List<Dp> {
-        val next = chatNode(nextId)
+        val next = chatNode(MENU_CHAT_B)
         return compose.runWithManualClockResult {
             if (swipeRight) chatNode(first).swipeRight() else chatNode(first).swipeLeft()
             val positions = mutableListOf<Dp>()
