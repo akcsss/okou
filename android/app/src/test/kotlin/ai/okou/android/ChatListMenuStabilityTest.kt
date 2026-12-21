@@ -1099,10 +1099,8 @@ internal class ChatListMenuStabilityTest : ChatListInteractionFixture() {
                     }
                 }
                 val last = text("Shipped").assertIsDisplayed().assertIsFocused()
-                last.performKeyInput { pressKey(Key.DirectionUp) }
-                text("Watching").assertIsDisplayed().assertIsFocused().performKeyInput {
-                    pressKey(Key.Enter)
-                }
+                last.press(Key.DirectionUp)
+                text("Watching").assertIsDisplayed().assertIsFocused().press(Key.Enter)
                 assertEquals("👀", chosen)
             }
         }
