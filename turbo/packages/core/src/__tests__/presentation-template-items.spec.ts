@@ -435,7 +435,9 @@ describe("presentation template items", () => {
     expectStaticPreviewImages(item);
     const pkg = findPresentationRunbookPackage(item.templateId);
     expect(pkg?.fixedColorSystem).toBe(true);
-    expect(pkg?.supportedFormats).toEqual(["html"]);
+    expect(
+      findPresentationRunbookPackage(item.templateId, "pptx")?.authoringFormat,
+    ).toBe("pptx");
   });
 
   it("keeps the 7 CMF fixed-theme picker items aligned with cmf-v1 static assets", () => {
@@ -472,7 +474,10 @@ describe("presentation template items", () => {
       expectStaticPreviewImages(item);
       const pkg = findPresentationRunbookPackage(item.templateId);
       expect(pkg?.fixedColorSystem).toBe(true);
-      expect(pkg?.supportedFormats).toEqual(["html"]);
+      expect(
+        findPresentationRunbookPackage(item.templateId, "pptx")
+          ?.authoringFormat,
+      ).toBe("pptx");
     }
   });
 
