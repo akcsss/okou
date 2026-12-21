@@ -3,6 +3,7 @@ package ai.okou.android.chat
 import ai.okou.android.ComposeRuleFixture
 import ai.okou.android.OkouColorPalette
 import ai.okou.android.OkouTheme
+import ai.okou.android.TestMotionDurationScale
 import ai.okou.android.TestOkouApplication
 import ai.okou.android.advance
 import ai.okou.android.advanceFrame
@@ -16,6 +17,7 @@ import ai.okou.android.runWithManualClock
 import ai.okou.android.state.ChatSearchState
 import ai.okou.android.state.SearchResultAnchor
 import ai.okou.android.tag
+import ai.okou.android.testConfirmedChat
 import ai.okou.android.text
 import ai.okou.android.textLayoutResult
 import ai.okou.android.withKeyboardInput
@@ -92,7 +94,7 @@ internal abstract class WorkspaceSearchScreenTestFixture : ComposeRuleFixture {
     @get:Rule
     override val compose =
         createAndroidComposeRule<ComponentActivity>(
-            ComposeUiTestConfig(chatMotionScale(animationScale)),
+            ComposeUiTestConfig(TestMotionDurationScale(animationScale)),
         )
 
     protected fun typeTab(type: String) = tag("search_type_$type")
@@ -141,7 +143,7 @@ internal abstract class WorkspaceSearchScreenTestFixture : ComposeRuleFixture {
         id: String = "chat",
         title: String = "Launch plan",
         date: String = "2026-11-30T00:00:00Z",
-    ) = chatConfirmedChat(id = id, title = title, date = date)
+    ) = testConfirmedChat(id = id, title = title, sortAt = date)
 
     protected fun setSearchContent(
         search: ChatSearchState,

@@ -10,6 +10,7 @@ import ai.okou.android.settings.ModelAccountFramework
 import ai.okou.android.settings.ModelAccountSubscription
 import ai.okou.android.settings.ModelAccountType
 import ai.okou.android.settings.SubscriptionResetResult
+import ai.okou.android.testConfirmedChat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,7 +36,7 @@ internal fun historyWithInput(
     outcome: FollowupDelivery = FollowupDelivery.Sent,
 ) =
     ConversationUiState(
-        thread = chatConfirmedChat(threadId),
+        thread = testConfirmedChat(threadId),
         transcript =
             HistoryTranscript(
                 listOf(
