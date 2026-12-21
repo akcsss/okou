@@ -1268,7 +1268,7 @@ private fun WorkflowDetailPane(
                                             onEdit(
                                                 WorkflowEdit.Rule(
                                                     null,
-                                                    RuleFields(timezone = timezone),
+                                                    RuleFields(ScheduleFields(timezone)),
                                                 ),
                                                 focused,
                                             )
