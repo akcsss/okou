@@ -40,6 +40,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -90,6 +92,26 @@ internal fun testWorkflowDetail(
 @Config(sdk = [35], qualifiers = "en-rUS-w440dp-h800dp")
 class WorkflowHostUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun resumedImportDialogShowsCompletedSkillsEvenAfterUploadExpiry() {
+        val service = WorkflowModelTestFixture.Service()
+        var now = java.time.Instant.parse("2026-10-01T09:00:00Z")
+        val imports = WorkflowImports(service, emptyFlow(), { true }, { throw it }, {}, { now })
+        service.startImport = { testImportSession(1, now) }
+        service.results = { listOf(service.summary) }
+        imports.open()
+        runBlocking {
+            imports.copy {}
+            now = now.plusSeconds(61)
+            imports.expire()
+        }
+
+        compose.setContent { OkouTheme { WorkflowImportDialog(imports) } }
+        compose.onNodeWithText("Session expired. Copy new instructions to continue.").assertExists()
+        compose.onNodeWithText("Release review").assertExists()
+        compose.onNodeWithText("Copy instructions").assertIsEnabled()
+    }
 
     @Test
     fun workflowDetailHostRetiresConnectionNoticeOnScopeExitAndResetsSnackbarOnAnnouncementsChange() {
