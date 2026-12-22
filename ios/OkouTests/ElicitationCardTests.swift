@@ -4,8 +4,8 @@ import ChatDataTestSupport
 import ChatDomain
 import Foundation
 import SwiftUI
-import UIKit
 import Synchronization
+import UIKit
 import XCTest
 
 @testable import Okou
