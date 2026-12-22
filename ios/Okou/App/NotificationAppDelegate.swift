@@ -101,10 +101,18 @@ final class NotificationAppDelegate: NSObject, UIApplicationDelegate,
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
   ) async {
+    #if STAGING
+      let received = CACurrentMediaTime()
+    #endif
     guard
       let destination = NotificationDestination(
         userInfo: response.notification.request.content.userInfo)
     else { return }
+    #if STAGING
+      if destination.notificationId == "notification-\(PushCase.current.index)" {
+        await PushClock.current.mark("callback", at: received)
+      }
+    #endif
     await notifications.receiveTap(destination)
   }
 

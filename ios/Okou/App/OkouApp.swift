@@ -67,6 +67,9 @@ struct OkouApp: App {
   }
 
   init() {
+    #if STAGING
+      PushClock.current.begin()
+    #endif
     #if DEBUG || STAGING
       if case .success(let configuration) = configuration {
         StagingPreviewAccess.configure(
@@ -95,7 +98,15 @@ struct OkouApp: App {
       Group {
         #if DEBUG || STAGING
           if Self.isChatCardsPreview {
-            NavigationStack { ChatCardsGallery() }
+            #if STAGING
+              if ProcessInfo.processInfo.arguments.contains("--push-control") {
+                NotificationSetup()
+              } else {
+                NavigationStack { ChatCardsGallery() }
+              }
+            #else
+              NavigationStack { ChatCardsGallery() }
+            #endif
           } else if ComputerPicturePreview.enabled {
             ComputerPicturePreview()
           } else if Self.isForYouDeck {
@@ -374,6 +385,9 @@ private struct WorkspaceRootView: View {
 
   private func openPendingNotification() async {
     if await lifecycle.openPendingNotification(), !Task.isCancelled {
+      #if STAGING
+        PushClock.current.mark("sidebar")
+      #endif
       closeSidebar()
     }
   }
