@@ -3,7 +3,9 @@ import ChatData
 import ChatDataTestSupport
 import ChatDomain
 import Foundation
+import SwiftUI
 import Synchronization
+import UIKit
 import XCTest
 
 @testable import Okou
@@ -379,6 +381,7 @@ final class ElicitationCardTests: XCTestCase {
     var grant = false
     var tool = "read"
     var dropAnswerResponse = false
+    var question = "Read this email?"
     let token = "11111111-2222-4333-8444-555555555555"
 
     var marker: String {
@@ -396,7 +399,7 @@ final class ElicitationCardTests: XCTestCase {
           """
       }
       return """
-        {"v":1,"source":"google-gmail-mcp","message":"Read this email?",
+        {"v":1,"source":"google-gmail-mcp","message":"\(question)",
          "toolContext":"google-gmail-mcp · get_thread · primary · test@example.org",
          "requestedSchema":{"type":"object","properties":{"approval_choice":{"type":"string",
          "enum":["ALLOW_ONCE","DENY_ONCE","ALLOW_TOOL_ALWAYS"],
@@ -535,5 +538,47 @@ final class ElicitationCardTests: XCTestCase {
     let form = try XCTUnwrap(ChatElicitation(value: url, webURL: web, threadID: thread))
     let card = try XCTUnwrap(registry.elicitation(form))
     return Scope(registry: registry, card: card, server: server, events: events)
+  }
+}
+
+extension ElicitationCardTests {
+  // On-demand simulator capture of the native app view and the existing fixture only.
+  func testCaptureMemberApproval() async throws {
+    let question =
+      "This agent needs your permission to read content from outside its approved list based on your organization's policy. Do you want to allow this?"
+    let scope = try setup(member: MemberFixture(question: question))
+    _ = try await scope.card.graph.get(scope.card.receipt).value
+    let decision = try XCTUnwrap(scope.card.current.googleApproval)
+    XCTAssertEqual(decision.deny.value, "DENY_ONCE")
+    let view = ElicitationCard(store: scope.card, loadsState: true)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 26)
+    let host = UIHostingController(rootView: view)
+    host.overrideUserInterfaceStyle = .light
+    let window = try await mountNativeHost(host)
+    defer { unmount(window) }
+    try await eventually {
+      host.sizeThatFits(in: window.bounds.size).height > 210
+    }
+    let surface = try XCTUnwrap(host.view)
+    surface.setNeedsLayout()
+    surface.layoutIfNeeded()
+    let image = UIGraphicsImageRenderer(size: surface.bounds.size).image { _ in
+      _ = surface.drawHierarchy(in: surface.bounds, afterScreenUpdates: true)
+    }
+    let png = try XCTUnwrap(image.pngData())
+    let attachment = XCTAttachment(image: image)
+    attachment.name = "Gmail approval"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+    // The on-demand workflow publishes the test log even for a successful run.
+    let bytes = Array(png.base64EncodedString().utf8)
+    print("GMAIL-PREVIEW-SIZE \(png.count) \(bytes.count)")
+    for offset in stride(from: 0, to: bytes.count, by: 720) {
+      let end = min(offset + 720, bytes.count)
+      let chunk = try XCTUnwrap(String(bytes: bytes[offset..<end], encoding: .utf8))
+      print("GMAIL-PREVIEW-PNG \(offset) \(chunk)")
+    }
+    XCTAssertTrue(scope.server.state.withLock { $0.answers.isEmpty })
   }
 }
