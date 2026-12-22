@@ -270,8 +270,10 @@ function directoryDevice(
     return {
       id: row.id,
       displayName: row.displayName,
+      accessAllowed: false,
+      accessExpiresAt: null,
       ...sessionFeatures(row.capabilities),
-      ...directoryAccess(services, false),
+      services,
       connections: [{ ...connection, hostKind: "android" }],
     };
   }

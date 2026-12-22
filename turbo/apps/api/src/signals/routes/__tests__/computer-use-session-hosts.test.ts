@@ -1193,9 +1193,11 @@ describe("Native Computer Use session authentication", () => {
     signInAndroid(owner);
     await accept(allow("fs", connectionGeneration), [204]);
     const first = await accept(devices.list({ headers }), [200]);
-    expect(first.body.devices[0]?.services).toMatchObject([
-      { service: "fs", action: "allow" },
-    ]);
+    expect(first.body.devices[0]).toMatchObject({
+      accessAllowed: false,
+      accessExpiresAt: null,
+      services: [{ service: "fs", action: "allow" }],
+    });
     const tcp = androidBody(phone.installationId);
     tcp.supportedCapabilities.push("node.android.tcp.v1");
     const next = await accept(host.register({ headers, body: tcp }), [200]);
@@ -1213,9 +1215,11 @@ describe("Native Computer Use session authentication", () => {
     );
     await accept(allow("forward", generation), [204]);
     const second = await accept(devices.list({ headers }), [200]);
-    expect(second.body.devices[0]?.services).toMatchObject([
-      { service: "forward", action: "allow" },
-    ]);
+    expect(second.body.devices[0]).toMatchObject({
+      accessAllowed: false,
+      accessExpiresAt: null,
+      services: [{ service: "forward", action: "allow" }],
+    });
     await accept(
       node.connectV3({
         headers: agentHeaders,
