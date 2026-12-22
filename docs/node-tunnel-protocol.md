@@ -172,11 +172,10 @@ with Network available through the CLI and explicit requests.
 A phone registers the four base capabilities described in the welcome below.
 It may also advertise the operations enabled for this registration.
 
-| Capability                  | Grant     | Service and only permitted request |
-| --------------------------- | --------- | ---------------------------------- |
-| `node.android.fs.read.v1`   | `fs`      | Control with `["svc:fs"]`          |
-| `node.android.fs.create.v1` | `fs`      | Control with `["svc:fs"]`          |
-| `node.android.tcp.v1`       | `forward` | Network with `["tcp"]`             |
+| Capability    | Grant     | Service and only permitted request |
+| ------------- | --------- | ---------------------------------- |
+| `node.fs.v1`  | `fs`      | Control with `["svc:fs"]`          |
+| `node.tcp.v1` | `forward` | Network with `["tcp"]`             |
 
 The directory reports one policy per enabled service and ignores device-wide
 access. A phone can register with no operations. A route refresh can update

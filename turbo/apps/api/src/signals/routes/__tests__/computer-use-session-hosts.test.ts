@@ -1129,7 +1129,7 @@ describe("Native Computer Use session authentication", () => {
       nodeTunnelContract,
     );
     const phone = androidBody();
-    phone.supportedCapabilities.push("node.android.fs.create.v1");
+    phone.supportedCapabilities.push("node.fs.v1");
     const {
       body: { hostId, connectionGeneration },
     } = await accept(host.register({ headers, body: phone }), [200]);
@@ -1153,10 +1153,7 @@ describe("Native Computer Use session authentication", () => {
     for (const body of [
       {
         ...state,
-        supportedCapabilities: [
-          ...phone.supportedCapabilities,
-          "node.android.fs.read.v1",
-        ],
+        supportedCapabilities: [...phone.supportedCapabilities, "node.tcp.v1"],
       },
       {
         ...state,
@@ -1199,7 +1196,7 @@ describe("Native Computer Use session authentication", () => {
       services: [{ service: "fs", action: "allow" }],
     });
     const tcp = androidBody(phone.installationId);
-    tcp.supportedCapabilities.push("node.android.tcp.v1");
+    tcp.supportedCapabilities.push("node.tcp.v1");
     const next = await accept(host.register({ headers, body: tcp }), [200]);
     expect(next.body.hostId).toBe(hostId);
     const generation = next.body.connectionGeneration;
@@ -1257,10 +1254,7 @@ describe("Native Computer Use session authentication", () => {
       nodeTunnelContract,
     );
     const phone = androidBody();
-    phone.supportedCapabilities.push(
-      "node.android.fs.read.v1",
-      "node.android.fs.create.v1",
-    );
+    phone.supportedCapabilities.push("node.fs.v1");
     const {
       body: { hostId: deviceId, connectionGeneration },
     } = await accept(sessionHosts().register({ headers, body: phone }), [200]);
@@ -1349,10 +1343,7 @@ describe("Native Computer Use session authentication", () => {
     const host = sessionHosts();
     const headers = sessionHeaders;
     const phone = androidBody();
-    phone.supportedCapabilities.push(
-      "node.android.fs.read.v1",
-      "node.android.tcp.v1",
-    );
+    phone.supportedCapabilities.push("node.fs.v1", "node.tcp.v1");
     const {
       body: { hostId: connectionId, connectionGeneration },
     } = await accept(host.register({ headers, body: phone }), [200]);

@@ -1,7 +1,9 @@
 import {
   type NodeTunnelService,
   NODE_ANDROID_CAPABILITY,
+  NODE_FS_CAPABILITY,
   NODE_SERVICE_CAPABILITY,
+  NODE_TCP_CAPABILITY,
   NODE_TUNNEL_V3_CAPABILITY,
   NODE_V3_PRESENCE,
 } from "@okouai/api-contracts/contracts/node-tunnel";
@@ -17,23 +19,19 @@ const androidProfile = Object.freeze([
   NODE_SERVICE_CAPABILITY,
 ]);
 
-const readFiles = "node.android.fs.read.v1";
-const createFiles = "node.android.fs.create.v1";
-const tcp = "node.android.tcp.v1";
 const allowedCapabilities = Object.freeze([
   ...androidProfile,
-  readFiles,
-  createFiles,
-  tcp,
+  NODE_FS_CAPABILITY,
+  NODE_TCP_CAPABILITY,
 ]);
 
 // The Android handler checks the selected tree and read/create rights per request.
 export function androidServices(capabilities: readonly string[]) {
   const services: AndroidGrant["service"][] = [];
-  if (capabilities.includes(readFiles) || capabilities.includes(createFiles)) {
+  if (capabilities.includes(NODE_FS_CAPABILITY)) {
     services.push("fs");
   }
-  if (capabilities.includes(tcp)) {
+  if (capabilities.includes(NODE_TCP_CAPABILITY)) {
     services.push("forward");
   }
   return services;

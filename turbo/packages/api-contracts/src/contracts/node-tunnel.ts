@@ -89,6 +89,8 @@ export const nodeTunnelV3ConnectResponseSchema = object({
 
 export const NODE_SCREEN_CAPABILITY = "node.screen.v2";
 export const NODE_TERMINAL_CAPABILITY = "node.terminal.v1";
+export const NODE_FS_CAPABILITY = "node.fs.v1";
+export const NODE_TCP_CAPABILITY = "node.tcp.v1";
 
 export const NODE_RESOURCES_CAPABILITY = "node.resources.v1";
 
