@@ -538,10 +538,10 @@ internal fun WorkflowEditor(
             WorkflowFieldFocus(editing, discarding, restoreConnectionFocus)
         }
     val issue = state.issue
-    if (issue?.rejectedDraft != null) {
+    if (issue?.failedDraft != null) {
         LaunchedEffect(model, editing, issue) {
-            snapshotFlow { editing.draft }.first { it != issue.rejectedDraft }
-            model.clearRejectedEdit(editing, issue)
+            snapshotFlow { editing.draft }.first { it != issue.failedDraft }
+            model.clearEditFailure(editing, issue)
         }
     }
     LaunchedWhenInteractive(
