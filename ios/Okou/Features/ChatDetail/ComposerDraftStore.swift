@@ -10,23 +10,13 @@ import SwiftUI
 @MainActor
 final class ComposerDraftStore {
   private let lifecycleTasks: LifecycleTasks
-  struct LocalRecord: Codable, Sendable {
+  struct LocalRecord: Codable {
     var value: ComposerDraft
     var files: [AttachmentDraftStore.SavedItem]
     var baseline: ComposerDraft?
     var dirty: Bool
     var cleared: Bool
     var consumedVoiceID: UUID?
-  }
-
-  typealias LocalRead = Result<LocalRecord?, Error>
-
-  @concurrent
-  nonisolated static func readWorkspaceDraft(from storage: ChatDraftStorage) async -> LocalRead {
-    LocalRead {
-      try Task.checkCancellation()
-      return try storage.load(ChatDraftTarget.workspace.key, as: LocalRecord.self)
-    }
   }
 
   var text: String {
@@ -208,7 +198,7 @@ final class ComposerDraftStore {
   init(
     target: ChatDraftTarget, commands: ChatCommands, graph: CCState.Store,
     repository: ChatDraftRepository? = nil,
-    storage: ChatDraftStorage? = nil, localDraft: LocalRead? = nil,
+    storage: ChatDraftStorage? = nil,
     voiceStorage: VoiceDraftStorage? = nil,
     allowsVoiceMessages: Bool = true,
     didFail: @escaping @MainActor (Error) -> Void,
@@ -244,9 +234,7 @@ final class ComposerDraftStore {
     self.attachments = attachments
     signals = ComposerDraftSignals(store: store, uploads: attachments.value, voice: voice?.value)
     do {
-      // A successful read with no file is final, just like a decoded record or a read error.
-      let restored = localDraft ?? LocalRead { try storage?.load(target.key, as: LocalRecord.self) }
-      if let saved = try restored.get() {
+      if let saved = try storage?.load(target.key, as: LocalRecord.self) {
         document = saved.value.draftUserMessage ?? ChatDraftDocument()
         metadata = saved.value.draftAttachments ?? []
         baseline = saved.baseline

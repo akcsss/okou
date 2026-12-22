@@ -16,6 +16,13 @@ final class NotificationWorkspaceCache {
       return nil
     }
     if let preparedWorkspace, preparedWorkspace.scopeID == scopeID { return preparedWorkspace }
+    #if STAGING
+      if StartupFixture.size > 0 {
+        preparedWorkspace = StartupFixture.workspace(
+          count: StartupFixture.size, scopeID: scopeID, userID: userID, workspaceID: workspaceID)
+        return preparedWorkspace
+      }
+    #endif
     let verification = SessionReverification()
     let client = APIClient(
       baseURL: configuration.apiURL, clientVersion: configuration.appVersion, session: session,

@@ -30,8 +30,9 @@ final class ThreadListStore {
   let threadsValue: Computed<[ChatThread]>
   private let confirmedUnread = CCState.State<Set<String>>([])
   private let replaceUnread: Command<Void, Set<String>>
-  /// Mark all read includes archived chats and read state received before list metadata.
-  let hasUnreadForMarkAll: Computed<Bool>
+  /// Chats the read-state snapshot marks unread, kept in the workspace session's Store. Views
+  /// read it through CCStateSwiftUI; `unreadThreadIDs` serves owner logic, actions and tests.
+  let unreadThreadIDsValue: Computed<Set<String>>
   /// Mark-all-read, the indicators read's failure and the rename editor, kept in the workspace
   /// session's Store. Views resolve `statusValue`; the accessors serve owner logic and tests.
   struct Status: Equatable {
@@ -66,7 +67,6 @@ final class ThreadListStore {
   private var refreshAgain = false
   private var indicatorsAgain = false
   private var refreshGeneration = UUID()
-  private var startupList: (generation: UUID, seed: ChatSync.ThreadListSeed?)?
   private var appliedCursor: ChatCacheCursor?
   private var appliedCursorIsDurable = false
   private var removedByCachedSnapshot = Set<String>()
@@ -117,10 +117,7 @@ final class ThreadListStore {
     threadsValue = Computed { try $0(confirmedThreads) }
     replaceThreads = Command { context, value in try context.set(confirmedThreads, value) }
     let confirmedUnread = confirmedUnread
-    hasUnreadForMarkAll = Computed { get in
-      if try !get(confirmedUnread).isEmpty { return true }
-      return try get(confirmedThreads).contains { !$0.isMuted && $0.indicator == .unread }
-    }
+    unreadThreadIDsValue = Computed { try $0(confirmedUnread) }
     replaceUnread = Command { context, value in try context.set(confirmedUnread, value) }
     let loadedThreads = loadedThreads
     hasLoadedThreadsValue = Computed { try $0(loadedThreads) }
@@ -143,6 +140,34 @@ final class ThreadListStore {
     self.didFail = didFail
     self.readRetrySleep = readRetrySleep
     self.indicatorsBootstrap = indicatorsBootstrap
+  }
+
+  func restoreCached() async {
+    guard !closed, !Task.isCancelled else { return }
+    let revision = creationRevision
+    let cursor = appliedCursor
+    var restoredThreads = false
+    let lowerBound = appliedCursorIsDurable ? nil : cursor?.seqID
+    if let cached = await sync.cachedThreadList(newerThan: lowerBound, excluding: cursor), !closed,
+      !Task.isCancelled,
+      revision == creationRevision, appliedCursor == cursor
+    {
+      let restored = ThreadListReadProjection.restoring(cached.threads, preserving: threads)
+      removedByCachedSnapshot.formUnion(
+        Set(threads.map(\.id)).subtracting(cached.threads.map(\.id)))
+      await applyList(cached, threads: restored)
+      restoredThreads = true
+    }
+    // Read changes need not advance the thread-list event cursor. Re-read the
+    // independent snapshot even in an already-mounted, unchanged list.
+    let read = readRevision
+    guard let cached = await sync.cachedIndicators(), !closed, !Task.isCancelled,
+      read == readRevision, restoredThreads || cached.revision > appliedIndicatorsRevision
+    else { return }
+    appliedIndicatorsRevision = cached.revision
+    unreadThreadIDs = Set(cached.unreadAt.keys)
+    threads = ThreadListReadProjection.readState(threads, unreadAt: cached.unreadAt)
+    if hasLoadedThreads { didRefresh(threads) }
   }
 
   var stateStore: CCState.Store { resources.store }
@@ -174,9 +199,7 @@ final class ThreadListStore {
             let creation = creationRevision
             let cursor = appliedCursor
             let response = try await ChatReadRecovery.read("chat list", sleep: readRetrySleep) {
-              let seed = self.startupList?.seed
-              self.discardStartupList()
-              return try await self.sync.threadList(reusing: seed)
+              try await self.sync.threadList()
             }
             var result = response.threads
             // Compaction can remove a row without retaining its deletion event.
@@ -527,7 +550,6 @@ final class ThreadListStore {
   /// Return unfinished list demand so a suspended workspace can resume it explicitly.
   @discardableResult
   func cancelRefresh() -> Bool {
-    discardStartupList()
     let interruptedList = listTask != nil
     refreshGeneration = UUID()
     listTask?.cancel()
@@ -563,10 +585,10 @@ extension ThreadListStore {
     }
   }
 
-  private var unreadThreadIDs: Set<String> {
-    get { confirmed(confirmedUnread) }
+  private(set) var unreadThreadIDs: Set<String> {
+    get { confirmed(unreadThreadIDsValue) }
     set {
-      guard newValue != confirmed(confirmedUnread) else { return }
+      guard newValue != confirmed(unreadThreadIDsValue) else { return }
       do { try stateStore.set(replaceUnread, newValue) } catch {
         preconditionFailure("Cannot publish unread chats: \(error)")
       }
@@ -634,39 +656,8 @@ extension ThreadListStore {
 }
 
 extension ThreadListStore {
-  func discardStartupList(for generation: UUID? = nil) {
-    if let generation, generation != startupList?.generation { return }
-    startupList = nil
-  }
-
-  func restoreCached(forStartup generation: UUID? = nil) async {
-    guard !closed, !Task.isCancelled else { return }
-    if let generation { startupList = (generation, nil) }
-    let revision = creationRevision
-    let cursor = appliedCursor
-    var restoredThreads = false
-    let lowerBound = appliedCursorIsDurable ? nil : cursor?.seqID
-    if let (cached, seed) = await sync.restoreThreadList(newerThan: lowerBound, excluding: cursor),
-      !closed, !Task.isCancelled,
-      revision == creationRevision, appliedCursor == cursor
-    {
-      if let generation, startupList?.generation == generation { startupList?.seed = seed }
-      let restored = ThreadListReadProjection.restoring(cached.threads, preserving: threads)
-      removedByCachedSnapshot.formUnion(
-        Set(threads.map(\.id)).subtracting(cached.threads.map(\.id)))
-      await applyList(cached, threads: restored)
-      restoredThreads = true
-    }
-    // Read changes need not advance the thread-list event cursor. Re-read the
-    // independent snapshot even in an already-mounted, unchanged list.
-    let read = readRevision
-    guard let cached = await sync.cachedIndicators(), !closed, !Task.isCancelled,
-      read == readRevision, restoredThreads || cached.revision > appliedIndicatorsRevision
-    else { return }
-    appliedIndicatorsRevision = cached.revision
-    unreadThreadIDs = Set(cached.unreadAt.keys)
-    threads = ThreadListReadProjection.readState(threads, unreadAt: cached.unreadAt)
-    if hasLoadedThreads { didRefresh(threads) }
+  private func projectThreads(_ snapshot: [ChatThread]) {
+    publishThreads(actions.projected(snapshot))
   }
 
   private func publishThreads(_ result: [ChatThread]) {
@@ -682,7 +673,7 @@ extension ThreadListStore {
     appliedCursor = response.cursor
     appliedCursorIsDurable = response.isPersisted
     for id in response.deletedThreadIDs.union(additionalDeletes) { retireThread(id) }
-    publishThreads(actions.applyingPendingChanges(to: threads))
+    projectThreads(threads)
     await acknowledgeCleanup(response, confirming: additionalDeletes)
   }
 

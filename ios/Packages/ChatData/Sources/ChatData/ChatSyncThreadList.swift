@@ -3,56 +3,35 @@ import Foundation
 import OSLog
 
 extension ChatSync {
-  struct ThreadListState: Sendable {
-    let snapshot: [ThreadProjection]
-    let source: CachedThreadList
-    var events: [ThreadEvent] {
-      didSet { cachedProjection = nil }
-    }
+  struct ThreadListState {
+    var snapshot: [ThreadProjection]
+    var snapshotData: Data
+    var snapshotCursor: ChatCacheCursor
+    var events: [ThreadEvent]
     var newEvents: [ChatCacheEvent]
     var cursor: ChatCacheCursor
     var replaced: Bool
     var cursorFromServerSnapshot: Bool
     var recoveredExpiredCursor = false
 
-    struct Projection {
-      let threads: [ChatThread]
-      let ids: Set<String>
-    }
-
-    // A replacement snapshot or a competing durable read creates a fresh state.
-    // Only the event tail can change the replay within this state.
-    fileprivate var cachedProjection: Projection?
-
-    // A shared-cache writer can replace a snapshot or an earlier event without
-    // advancing the head. Include the tail appended during this request.
-    func matches(_ stored: CachedThreadList) -> Bool {
-      source.snapshotCursor == stored.snapshotCursor && source.snapshot == stored.snapshot
-        && source.events + newEvents == stored.events
-    }
-
-    mutating func projection() -> Projection {
-      if let cachedProjection { return cachedProjection }
-      let threads = ChatThreadReplay.sidebarOrder(
+    var threads: [ChatThread] {
+      ChatThreadReplay.sidebarOrder(
         ChatThreadReplay.replay(snapshot: snapshot.map(\.thread), events: events.map(\.change)))
-      let result = Projection(threads: threads, ids: Set(threads.map(\.id)))
-      cachedProjection = result
-      return result
     }
 
     var deletedThreadIDs: Set<String> {
       Set(events.lazy.filter { $0.kind == .deleted }.map(\.chatThreadId))
     }
 
-    mutating func list(
+    func list(
       previouslyListed: Set<String> = [], observedEvents: Set<String>? = nil,
       deleted: Set<String>? = nil,
       unavailable: Set<String>, persisted: Bool
     ) -> ThreadList {
-      let current = projection()
-      let currentIDs = current.ids
+      let current = threads
+      let currentIDs = Set(current.map(\.id))
       return ThreadList(
-        threads: current.threads.filter { !unavailable.contains($0.id) },
+        threads: current.filter { !unavailable.contains($0.id) },
         eventIDs: observedEvents ?? Set(events.map(\.id)),
         deletedThreadIDs: (deleted ?? deletedThreadIDs).subtracting(currentIDs).union(unavailable),
         removedThreadIDs: previouslyListed.subtracting(currentIDs),
@@ -105,8 +84,7 @@ extension ChatSync {
   }
 
   func readCachedThreadList(
-    newerThan sequence: Int? = nil, excluding previous: ChatCacheCursor? = nil,
-    reusing candidate: ThreadListState? = nil
+    newerThan sequence: Int? = nil, excluding previous: ChatCacheCursor? = nil
   ) async -> ThreadListState? {
     guard let cache else { return nil }
     do {
@@ -118,7 +96,6 @@ extension ChatSync {
       // avoid decoding and replaying a list the caller has already applied.
       if cursor == previous { return nil }
       if let sequence, cursor.seqID <= sequence { return nil }
-      if let candidate, candidate.matches(stored) { return candidate }
       let decoder = APIClient.decoder()
       let snapshot = try decoder.decode(
         CachedThreadSnapshot.self, from: stored.snapshot
@@ -138,7 +115,9 @@ extension ChatSync {
         previous = event.seqId
       }
       return ThreadListState(
-        snapshot: snapshot, source: stored, events: events, newEvents: [], cursor: cursor,
+        snapshot: snapshot, snapshotData: stored.snapshot,
+        snapshotCursor: stored.snapshotCursor, events: events, newEvents: [],
+        cursor: cursor,
         replaced: false, cursorFromServerSnapshot: false)
     } catch {
       Logger(subsystem: "ai.okou.ios", category: "ChatCache")
@@ -177,8 +156,7 @@ extension ChatSync {
     let cachedData = try JSONSerialization.data(withJSONObject: cachedSnapshot)
     let cursor = ChatCacheCursor(eventID: latestEventID, seqID: latestSeqID ?? 0)
     return ThreadListState(
-      snapshot: projections,
-      source: CachedThreadList(snapshot: cachedData, snapshotCursor: cursor, events: []),
+      snapshot: projections, snapshotData: cachedData, snapshotCursor: cursor,
       events: [], newEvents: [], cursor: cursor, replaced: true,
       cursorFromServerSnapshot: true)
   }
@@ -227,18 +205,16 @@ extension ChatSync {
 
   /// A competing app/extension write wins even if a reset made its cursor smaller.
   func persistThreadList(
-    _ state: inout ThreadListState, startingAt baseline: ChatCacheCursor,
-    previouslyListed: Set<String>,
+    _ state: ThreadListState, startingAt baseline: ChatCacheCursor, previouslyListed: Set<String>,
     deletions: Set<String>
   )
     async throws -> Bool
   {
     guard let cache else { return false }
     if state.replaced {
-      let listed = state.projection().ids
+      let listed = Set(state.threads.map(\.id))
       return try await cache.replaceThreadList(
-        snapshot: state.source.snapshot, cursor: state.source.snapshotCursor,
-        events: state.newEvents,
+        snapshot: state.snapshotData, cursor: state.snapshotCursor, events: state.newEvents,
         startingAt: baseline, afterExpiry: state.recoveredExpiredCursor,
         compactedDeletes: deletions.subtracting(state.deletedThreadIDs).subtracting(listed),
         unverifiedAbsences: previouslyListed.subtracting(listed).subtracting(deletions))

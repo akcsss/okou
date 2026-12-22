@@ -342,18 +342,13 @@ final class WorkspaceStore {
     synchronization.setPhase(phase)
   }
 
-  func readWorkspaceDraft() async -> ComposerDraftStore.LocalRead {
-    guard !closed, !workspaceComposerReady, let draftStorage else { return .success(nil) }
-    return await ComposerDraftStore.readWorkspaceDraft(from: draftStorage)
-  }
-
-  func prepareWorkspaceComposer(restoring localDraft: ComposerDraftStore.LocalRead) {
+  func prepareWorkspaceComposer() async {
     guard !closed, !workspaceComposerReady, !Task.isCancelled else { return }
     composerSyncTask?.cancel()
     let previous = newComposer
     let composer = ComposerDraftStore(
       target: .workspace, commands: commands, graph: resources.store,
-      repository: draftRepository, storage: draftStorage, localDraft: localDraft,
+      repository: draftRepository, storage: draftStorage,
       didFail: { [weak self] in self?.handle($0) }, voiceCapture: voiceCapture?(.workspace),
       syncSleep: readRetrySleep, lifecycleTasks: lifecycleTasks)
     // Preserve input entered before the workspace composer was prepared.

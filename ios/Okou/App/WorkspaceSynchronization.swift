@@ -94,24 +94,27 @@ final class WorkspaceSynchronization {
     guard !closed, !Task.isCancelled else { return }
     let generation = UUID()
     startupGeneration = generation
+    #if STAGING
+      StartupTrace.current.record("start")
+    #endif
     realtime?.stop()
     realtime = nil
     defer {
-      list.discardStartupList(for: generation)
       if Task.isCancelled, startupGeneration == generation {
         realtime?.stop()
         realtime = nil
       }
     }
-    async let cachedList: Void = list.restoreCached(forStartup: generation)
+    async let cachedList: Void = list.restoreCached()
     async let cachedProjects: Void = projects.restore()
-    async let cachedDraft = workspace.readWorkspaceDraft()
     await cachedList
     await cachedProjects
-    let localDraft = await cachedDraft
     guard canContinueStartup(generation) else { return }
-    workspace.prepareWorkspaceComposer(restoring: localDraft)
+    await workspace.prepareWorkspaceComposer()
     guard canContinueStartup(generation) else { return }
+    #if STAGING
+      StartupTrace.current.record("local")
+    #endif
     didRestoreSidebar()
     await withTaskCancellationHandler {
       let realtime = RealtimeService(
@@ -138,6 +141,9 @@ final class WorkspaceSynchronization {
       realtime.setForeground(isForeground)
       realtime.start()
       await refresh([.startup])
+      #if STAGING
+        StartupTrace.current.record("sync")
+      #endif
     } onCancel: {
       Task { @MainActor [weak self] in
         guard let self, startupGeneration == generation else { return }

@@ -20,9 +20,12 @@ struct ChatSidebarView: View {
   @ResolvedValue private var searchPresented: Bool?
   /// Project actions and disclosure, kept in the workspace session's Store.
   @ResolvedValue private var resolvedProjects: ChatProjectStore.Presentation?
+  /// The confirmed chats, kept in the workspace session's Store.
+  @ResolvedValue private var resolvedThreads: [ChatThread]?
   /// Whether a chat list has been published, kept in the workspace session's Store.
   @ResolvedValue private var resolvedLoaded: Bool?
-  @ResolvedValue private var hasUnreadForMarkAll: Bool?
+  /// Chats the read-state snapshot marks unread, kept in the workspace session's Store.
+  @ResolvedValue private var resolvedUnread: Set<String>?
   /// The selected chat, kept in the workspace session's Store.
   @ResolvedValue private var resolvedSelection: String??
   /// Mark-all-read and the indicators failure, kept in the workspace session's Store.
@@ -52,8 +55,9 @@ struct ChatSidebarView: View {
     _presentation = LoadableValue(store.sidebar.presentation)
     _searchPresented = ResolvedValue(store.search.presented)
     _resolvedProjects = ResolvedValue(store.projects.presentation)
+    _resolvedThreads = ResolvedValue(store.list.threadsValue)
     _resolvedLoaded = ResolvedValue(store.list.hasLoadedThreadsValue)
-    _hasUnreadForMarkAll = ResolvedValue(store.list.hasUnreadForMarkAll)
+    _resolvedUnread = ResolvedValue(store.list.unreadThreadIDsValue)
     _resolvedSelection = ResolvedValue(store.selectedThreadValue)
     _resolvedListStatus = ResolvedValue(store.list.statusValue)
     _resolvedMutations = ResolvedValue(store.list.mutationsValue)
@@ -111,7 +115,7 @@ struct ChatSidebarView: View {
   /// animating title or live indicator updates.
   private var threadRowIDs: [[String]] {
     guard case .hasData(let contents) = presentation else { return [] }
-    return contents.threadRowIDs
+    return contents.projects.map { $0.section.rows.map(\.id) } + [contents.chats.rows.map(\.id)]
   }
 
   var body: some View {
@@ -267,7 +271,10 @@ struct ChatSidebarView: View {
       store: store, authentication: authentication, workspaceID: workspaceID,
       headerHeight: headerHeight, isScrolled: isScrolled, accountError: $accountError,
       threadFilter: threadFilter,
-      hasUnreadChats: hasUnreadForMarkAll == true, markingAllRead: listStatus.markingAllRead,
+      hasUnreadChats: !(resolvedUnread ?? store.list.unreadThreadIDs).isEmpty
+        || (resolvedThreads ?? store.list.threads).contains {
+          !$0.isMuted && $0.indicator == .unread
+        }, markingAllRead: listStatus.markingAllRead,
       updatingChats: !mutations.updatingThreads.isEmpty, needsUpgrade: actionStatus.needsUpgrade,
       close: close, newProject: { showEditor(creationEditor) })
   }
@@ -301,10 +308,9 @@ struct ChatSidebarView: View {
         .listRowBackground(Color.clear)
       }
       ForEach(contents.projects) { group in
-        let section = group.expandedSection(in: projectState)
-        projectRow(group, expanded: section != nil)
-        if let section {
-          if section.isEmpty {
+        projectRow(group)
+        if projectState.isExpanded(group.id) {
+          if group.section.isEmpty {
             Text("No chats yet")
               .font(.okou(.footnote)).foregroundStyle(OkouColor.mutedForeground)
               .listRowInsets(.horizontal, rowInset + projectIndent)
@@ -316,10 +322,10 @@ struct ChatSidebarView: View {
             }
           }
           // A project lists every chat it holds.
-          ForEach(section.threads) { thread in
+          ForEach(group.section.rows) { row in
             threadRow(
-              thread, showsStatusColumn: section.showsStatusColumn,
-              indentation: projectIndent, pinNeighbors: contents.pinNeighbors(of: thread.id))
+              row, showsStatusColumn: group.section.showsStatusColumn,
+              indentation: projectIndent, pinNeighbors: contents.pinNeighbors(of: row.id))
           }
         }
       }
@@ -335,11 +341,11 @@ struct ChatSidebarView: View {
           .listRowSeparator(.hidden)
           .listRowBackground(Color.clear)
       }
-      ForEach(chats.threads) { thread in
+      ForEach(chats.rows) { row in
         // Beside folders the status column always shows, so titles share the names' edge.
         threadRow(
-          thread, showsStatusColumn: !contents.projects.isEmpty || chats.showsStatusColumn,
-          pinNeighbors: contents.pinNeighbors(of: thread.id))
+          row, showsStatusColumn: chats.showsStatusColumn || !contents.projects.isEmpty,
+          pinNeighbors: contents.pinNeighbors(of: row.id))
       }
       // The inbox explains an empty list below any projects: its archived chats are one
       // filter away, and without any it waits for the first chat.
@@ -398,10 +404,9 @@ struct ChatSidebarView: View {
   /// the chat, so the shortcuts work whether or not it is open.
   @ViewBuilder private var chatNumberShortcuts: some View {
     if case .hasData(let contents) = presentation {
-      let shortcuts = Array(contents.chats.threads.prefix(9).enumerated())
-      ForEach(shortcuts, id: \.element.id) { index, thread in
-        Button(thread.displayTitle) {
-          store.selectChat(thread.id)
+      ForEach(Array(contents.chats.rows.prefix(9).enumerated()), id: \.element.id) { index, row in
+        Button(row.title) {
+          store.selectChat(row.id)
           close()
         }
         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
@@ -413,11 +418,9 @@ struct ChatSidebarView: View {
     }
   }
 
-  private func projectRow(_ group: ChatSidebarPresentation.ProjectGroup, expanded: Bool)
-    -> some View
-  {
+  private func projectRow(_ group: ChatSidebarPresentation.ProjectGroup) -> some View {
     ChatSidebarProjectRow(
-      group: group, store: store, expanded: expanded,
+      group: group, store: store, expanded: projectState.isExpanded(group.id),
       isPending: projectState.pending.contains(group.id), needsUpgrade: actionStatus.needsUpgrade,
       isCreating: actionStatus.isCreating, rowInset: rowInset,
       statusColumn: statusColumn, close: close,
@@ -471,16 +474,19 @@ struct ChatSidebarView: View {
   }
 
   private func threadRow(
-    _ thread: ChatThread,
+    _ row: ChatSidebarPresentation.Row,
     showsStatusColumn: Bool = false, indentation: CGFloat = 0,
     pinNeighbors: ChatSidebarPresentation.PinNeighbors? = nil
   ) -> some View {
+    let thread = row.thread
     return Button {
+      #if STAGING
+        if thread.id == StartupFixture.target { StartupTrace.current.record("tap") }
+      #endif
       store.selectChat(thread.id)
       close()
     } label: {
-      ChatSidebarThreadLabel(thread: thread, workspace: store, showsStatusColumn: showsStatusColumn)
-        .equatable()
+      ChatSidebarThreadLabel(row: row, workspace: store, showsStatusColumn: showsStatusColumn)
     }
     .buttonStyle(.plain)
     .listRowInsets(
@@ -499,6 +505,13 @@ struct ChatSidebarView: View {
         .padding(.trailing, OkouSpace.md)
         .background(OkouColor.sidebar)
     )
+    #if STAGING
+      .background {
+        if StartupFixture.probes, thread.id == StartupFixture.target {
+          StartupMarker().allowsHitTesting(false)
+        }
+      }
+    #endif
     .accessibilityIdentifier("chat-\(thread.id)")
     .accessibilityAddTraits(selectedThreadID == thread.id ? .isSelected : [])
     .contextMenu {
@@ -606,8 +619,8 @@ private struct ChatSidebarProjectRow: View {
     let project = group.project
     // An open project leaves unread and working to its chats' own marks. The folder shows one
     // badge, and unread wins.
-    let unread = !expanded && group.indicator == .unread
-    let working = !expanded && group.indicator == .active
+    let unread = !expanded && group.section.hasUnread
+    let working = !expanded && !unread && group.section.isWorking
     return Button {
       withAnimation(reduceMotion ? nil : OkouMotion.disclosure) {
         store.projects.toggle(project.id)
@@ -668,35 +681,28 @@ private struct ChatSidebarProjectRow: View {
 }
 
 /// Draft observation belongs to this row, not the workspace's list projection.
-private struct ChatSidebarThreadLabel: View, Equatable {
-  let thread: ChatThread
+private struct ChatSidebarThreadLabel: View {
+  let row: ChatSidebarPresentation.Row
   let workspace: WorkspaceStore
   let showsStatusColumn: Bool
   /// The API's draft list and the selected chat's owner, kept in the workspace session's Store.
   @ResolvedValue private var listedDrafts: Set<String>?
   @ResolvedValue private var selected: ConversationStore??
 
-  init(thread: ChatThread, workspace: WorkspaceStore, showsStatusColumn: Bool) {
-    self.thread = thread
+  init(row: ChatSidebarPresentation.Row, workspace: WorkspaceStore, showsStatusColumn: Bool) {
+    self.row = row
     self.workspace = workspace
     self.showsStatusColumn = showsStatusColumn
-    let id = thread.id
-    _listedDrafts = ResolvedValue(
-      workspace.listedDraftIDs, equals: { $0.contains(id) == $1.contains(id) })
+    _listedDrafts = ResolvedValue(workspace.listedDraftIDs)
     _selected = ResolvedValue(workspace.selectedConversationValue, equals: { $0 === $1 })
-  }
-
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.workspace === rhs.workspace && lhs.thread == rhs.thread
-      && lhs.showsStatusColumn == rhs.showsStatusColumn
   }
 
   var body: some View {
     ChatSidebarThreadStates(
-      row: workspace.sidebar.row(for: thread),
+      row: row,
       composer: workspace.residentComposer(
-        thread.id, selected: selected ?? workspace.selectedConversation),
-      listedDraft: listedDrafts?.contains(thread.id) ?? workspace.hasListedDraft(thread.id),
+        row.id, selected: selected ?? workspace.selectedConversation),
+      listedDraft: listedDrafts?.contains(row.id) ?? workspace.hasListedDraft(row.id),
       showsStatusColumn: showsStatusColumn
     )
     .task { await workspace.activateDrafts() }
@@ -705,14 +711,14 @@ private struct ChatSidebarThreadLabel: View, Equatable {
 
 /// A resident chat's draft mark follows its composer graph; other chats use the confirmed list.
 private struct ChatSidebarThreadStates: View {
-  let row: ChatSidebarRows.Row
+  let row: ChatSidebarPresentation.Row
   let listedDraft: Bool
   let showsStatusColumn: Bool
   private let isResident: Bool
   @ResolvedValue private var unsentContent: Bool?
 
   init(
-    row: ChatSidebarRows.Row, composer: ComposerDraftStore?, listedDraft: Bool,
+    row: ChatSidebarPresentation.Row, composer: ComposerDraftStore?, listedDraft: Bool,
     showsStatusColumn: Bool
   ) {
     self.row = row
@@ -724,11 +730,11 @@ private struct ChatSidebarThreadStates: View {
 
   var body: some View {
     var states: OkouChatStates = []
-    if row.marks.isWorking { states.insert(.working) }
-    if row.marks.isMuted { states.insert(.muted) }
-    if row.marks.isUnread { states.insert(.unread) }
+    if row.isWorking { states.insert(.working) }
+    if row.isMuted { states.insert(.muted) }
+    if row.isUnread { states.insert(.unread) }
     if isResident ? unsentContent == true : listedDraft { states.insert(.draft) }
-    if row.marks.isPinned { states.insert(.pinned) }
+    if row.isPinned { states.insert(.pinned) }
     return Group {
       if showsStatusColumn {
         OkouChatRowLabel(row.title, states: states) {
