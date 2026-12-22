@@ -264,6 +264,9 @@ final class WorkspaceLifecycle {
       let opened = await notifications.openPending(authentication: authentication, store: store)
       guard !closed, !Task.isCancelled, authentication.presentationScopeID == data.scopeID
       else { return false }
+      #if STAGING
+        if opened { PushClock.current.mark("routed") }
+      #endif
       return opened
     }
     lifecycleTasks.track(task)

@@ -38,7 +38,13 @@
     func mark(_ key: String, at time: CFTimeInterval = CACurrentMediaTime()) {
       guard sample.probes, times[key] == nil else { return }
       times[key] = Int(((time - zero) * 1_000_000).rounded())
-      if key == "callback" { times["hot"] = ProcessInfo.processInfo.thermalState.rawValue }
+      if key == "callback" {
+        times["hot"] = ProcessInfo.processInfo.thermalState.rawValue
+        Task { @MainActor in
+          try? await Task.sleep(for: .seconds(2.5))
+          if times["message"] == nil { display("Trace") }
+        }
+      }
       if key == "refresh" && times["message"] != nil { display("Opened") }
     }
 

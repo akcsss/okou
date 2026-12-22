@@ -384,6 +384,11 @@ private struct WorkspaceRootView: View {
   }
 
   private func openPendingNotification() async {
+    #if STAGING
+      defer {
+        if Task.isCancelled { PushClock.current.mark("cancelled") }
+      }
+    #endif
     if await lifecycle.openPendingNotification(), !Task.isCancelled {
       #if STAGING
         PushClock.current.mark("sidebar")
