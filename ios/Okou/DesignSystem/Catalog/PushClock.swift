@@ -48,6 +48,14 @@
       if key == "refresh" && times["message"] != nil { display("Opened") }
     }
 
+    func attempt(loading: Bool) {
+      if loading {
+        mark(times["waiting"] == nil ? "waiting" : "again")
+      } else {
+        mark("permitted")
+      }
+    }
+
     func ready() async {
       mark("refresh")
       guard sample.kind == "warm", !scheduled else { return }

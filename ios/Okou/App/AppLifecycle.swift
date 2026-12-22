@@ -126,6 +126,13 @@ final class AppLifecycle {
     let identity = notificationIdentity
     let task = Task {
       guard !closed, notificationIdentity == identity, !Task.isCancelled else { return }
+      #if STAGING
+        if notifications.pendingDestination != nil, !authentication.isLoading,
+          authentication.userID != nil
+        {
+          PushClock.current.mark("authready")
+        }
+      #endif
       notifications.preparePending(authentication: authentication)
       if !authentication.isLoading {
         await notifications.refreshNotificationState(userID: authentication.userID)
@@ -261,6 +268,9 @@ final class WorkspaceLifecycle {
     let id = UUID()
     let task = Task {
       defer { if navigation?.id == id { navigation = nil } }
+      #if STAGING
+        PushClock.current.attempt(loading: authentication.isLoading)
+      #endif
       let opened = await notifications.openPending(authentication: authentication, store: store)
       guard !closed, !Task.isCancelled, authentication.presentationScopeID == data.scopeID
       else { return false }

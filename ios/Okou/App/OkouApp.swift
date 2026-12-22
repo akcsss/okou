@@ -274,9 +274,15 @@ private struct WorkspaceRootView: View {
     .background { ChatThreadRenameDialog(list: store.list).frame(width: 0, height: 0) }
     .task {
       await lifecycle.start()
+      #if STAGING
+        PushClock.current.mark("startupdone")
+      #endif
       if !Task.isCancelled { await openPendingNotification() }
     }
     .task(id: notifications.pendingDestination) {
+      #if STAGING
+        if notifications.pendingDestination != nil { PushClock.current.mark("ondestination") }
+      #endif
       await openPendingNotification()
     }
     .onChange(of: scenePhase, initial: true) { _, phase in widgets.setPhase(phase) }
