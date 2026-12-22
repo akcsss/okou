@@ -476,6 +476,9 @@ struct ChatSidebarView: View {
     pinNeighbors: ChatSidebarPresentation.PinNeighbors? = nil
   ) -> some View {
     return Button {
+      #if STAGING
+        if thread.id == StartupFixture.target { StartupTrace.current.record("tap") }
+      #endif
       store.selectChat(thread.id)
       close()
     } label: {
@@ -499,6 +502,13 @@ struct ChatSidebarView: View {
         .padding(.trailing, OkouSpace.md)
         .background(OkouColor.sidebar)
     )
+    #if STAGING
+      .background {
+        if StartupFixture.probes, thread.id == StartupFixture.target {
+          StartupMarker().allowsHitTesting(false)
+        }
+      }
+    #endif
     .accessibilityIdentifier("chat-\(thread.id)")
     .accessibilityAddTraits(selectedThreadID == thread.id ? .isSelected : [])
     .contextMenu {

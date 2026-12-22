@@ -67,6 +67,9 @@ struct OkouApp: App {
   }
 
   init() {
+    #if STAGING
+      StartupTrace.current.begin()
+    #endif
     #if DEBUG || STAGING
       if case .success(let configuration) = configuration {
         StagingPreviewAccess.configure(
@@ -95,7 +98,15 @@ struct OkouApp: App {
       Group {
         #if DEBUG || STAGING
           if Self.isChatCardsPreview {
-            NavigationStack { ChatCardsGallery() }
+            #if STAGING
+              if ProcessInfo.processInfo.arguments.contains("--prepare-startup") {
+                StartupPreparation()
+              } else {
+                NavigationStack { ChatCardsGallery() }
+              }
+            #else
+              NavigationStack { ChatCardsGallery() }
+            #endif
           } else if ComputerPicturePreview.enabled {
             ComputerPicturePreview()
           } else if Self.isForYouDeck {

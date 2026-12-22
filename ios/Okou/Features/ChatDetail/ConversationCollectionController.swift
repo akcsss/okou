@@ -433,6 +433,17 @@ final class ConversationCollectionController<Content: View>: UIViewController,
     scrolling.scrollTo(id, anchor: anchor, animated: animated)
   }
 
+  #if STAGING
+    func collectionView(
+      _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
+      forItemAt indexPath: IndexPath
+    ) {
+      if let id = dataSource.itemIdentifier(for: indexPath), displayedRows[id]?.message != nil {
+        StartupTrace.current.watchMessage(cell)
+      }
+    }
+  #endif
+
   func collectionView(
     _ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
     sizeForItemAt indexPath: IndexPath
