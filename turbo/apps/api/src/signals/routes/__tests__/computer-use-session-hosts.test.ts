@@ -1115,7 +1115,7 @@ describe("Native Computer Use session authentication", () => {
     context.mocks.ably.presenceGet.mockResolvedValue({
       items: [{ clientId: owner.userId }],
     });
-    return { owner, agentHeaders, execution };
+    return { owner, agentHeaders, execution, chat };
   }
 
   it("binds phone grants to the hosting session and the enabled operations of its registration", async () => {
@@ -1335,7 +1335,7 @@ describe("Native Computer Use session authentication", () => {
   });
 
   it("issues independent phone tickets only for enabled and granted operations", async () => {
-    const { owner, agentHeaders, execution } = await androidRun();
+    const { owner, agentHeaders, execution, chat } = await androidRun();
     const devices = setupApp({ context, routes: remoteDevicesRoutes })(
       remoteDevicesContract,
     );
@@ -1353,7 +1353,10 @@ describe("Native Computer Use session authentication", () => {
       body: { hostId: connectionId, connectionGeneration },
     } = await accept(host.register({ headers, body: phone }), [200]);
     const params = { deviceId: connectionId };
-    const grant = (service: "fs" | "forward") => {
+    const grant = (
+      service: "fs" | "forward",
+      expiresIn: "1h" | "24h" = "1h",
+    ) => {
       return devices.setServiceAccess({
         headers,
         params,
@@ -1361,7 +1364,7 @@ describe("Native Computer Use session authentication", () => {
           service,
           action: "allow",
           connectionGeneration,
-          expiresIn: "1h",
+          expiresIn,
         },
       });
     };
@@ -1502,6 +1505,58 @@ describe("Native Computer Use session authentication", () => {
     expect(claims(newNetwork.body.ticket)).toMatchObject({
       access_version: versions.body,
     });
+    await accept(grant("fs", "24h"), [204]);
+    await accept(grant("fs", "1h"), [204]);
+    const shortened = await accept(
+      host.v3Access({
+        headers,
+        params: { hostId: connectionId },
+        body: { connectionGeneration },
+      }),
+      [200],
+    );
+    expect(shortened.body).toStrictEqual({
+      generation: connectionGeneration,
+      control: 2,
+      network: 1,
+    });
+    const member = createBddApi(context).user({
+      orgId: owner.orgId,
+      orgRole: "org:member",
+    });
+    await chat.requestSendEvent(
+      member,
+      { prompt: "Dial phone", model: null, clientEventId: randomUUID() },
+      [201],
+    );
+    const memberExecution = await createRunsApi(context).nextReceivedExecution(
+      chat.runnerGroup,
+    );
+    chat.rememberExecution(memberExecution.runId, memberExecution.sandboxToken);
+    const memberAgentHeaders = {
+      authorization: "Bearer " + okouTokenFromExecution(memberExecution),
+    };
+    const memberDevices = await accept(
+      devices.listForRun({ headers: memberAgentHeaders, query: {} }),
+      [200],
+    );
+    expect(memberDevices.body.devices).toStrictEqual([]);
+    await accept(
+      node.connectV3({
+        headers: memberAgentHeaders,
+        query: { service: "control" },
+        body: { connectionId, services: ["svc:fs"] },
+      }),
+      [403],
+    );
+    await accept(
+      node.connectV3({
+        headers: memberAgentHeaders,
+        query: { service: "network" },
+        body: { connectionId, services: ["tcp"] },
+      }),
+      [403],
+    );
     await createRunsApi(context).requestCancelRun(
       owner,
       execution.runId,
@@ -1569,6 +1624,19 @@ describe("Native Computer Use session authentication", () => {
         headers,
         params,
         body: { service: "fs", action: "allow", expiresIn: "1h" },
+      }),
+      [404],
+    );
+    await accept(
+      devices.setServiceAccess({
+        headers,
+        params: { deviceId: desktop.body.hostId },
+        body: {
+          service: "fs",
+          action: "allow",
+          expiresIn: "1h",
+          connectionGeneration: desktop.body.connectionGeneration,
+        },
       }),
       [404],
     );

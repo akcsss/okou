@@ -46,7 +46,12 @@ public struct ChatRemoteDevice: Decodable, Sendable, Identifiable, Equatable {
     return policies.filter { $0 == .denied || accessDurations.contains($0.rawValue) }
   }
 
+  public var isAndroid: Bool {
+    connections.contains { $0.hostKind == .android }
+  }
+
   public var control: [Grant] {
+    guard !isAndroid else { return [] }
     var grants = (services ?? []).filter { $0.service != "forward" }
     if let resourcePolicy { grants.append(resourcePolicy) }
     return grants
@@ -59,7 +64,7 @@ public struct ChatRemoteDevice: Decodable, Sendable, Identifiable, Equatable {
   }
 
   public func permitsRequest(_ action: ChatRemoteDeviceApprovalAction) -> Bool {
-    guard let services else { return false }
+    guard !isAndroid, let services else { return false }
     let grants = action.service == .network ? services.filter { $0.service == "forward" } : control
     return !grants.isEmpty && !grants.contains { $0.action == "deny" }
   }
@@ -182,6 +187,7 @@ public struct ChatRemoteDeviceApprovalAction: Hashable, Sendable {
     public let operations: [String]
 
     public func grants(on device: ChatRemoteDevice) -> [ChatRemoteDevice.Grant]? {
+      guard !device.isAndroid else { return nil }
       let grants =
         service == .network
         ? (device.services ?? []).filter { $0.service == "forward" } : device.control

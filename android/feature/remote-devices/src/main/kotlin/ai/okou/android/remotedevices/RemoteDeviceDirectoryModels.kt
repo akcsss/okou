@@ -119,6 +119,7 @@ data class RemoteDeviceItem(
         get() = latestRemoteDeviceTimestamp(connections.map { it.lastSeenAt })
 
     fun controlPolicy(now: Instant): RemoteDeviceControlPolicy? {
+        if (isAndroidHost) return null
         val raw = services ?: return null
         val controlItems = buildList {
             for (policy in raw) {

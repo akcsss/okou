@@ -8,6 +8,7 @@ import ai.okou.android.state.ComputersDirectoryScope
 import ai.okou.android.state.ComputersDirectoryState
 import ai.okou.android.withMockApiTransport
 import java.net.ConnectException
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -456,7 +457,9 @@ internal class RemoteDevicePolicyMutationTest : RemoteDeviceDirectoryFixture() {
                        "connections":[{"id":"$deviceId","kind":"desktop","hostKind":"desktop",
                          "displayName":"Mac","lastSeenAt":null,"sshDependencyIds":[]}]},
                       {"id":"$hostId","displayName":"Pixel","accessAllowed":false,"accessExpiresAt":null,
-                       "supportsTunnelV3":true,"services":[],
+                       "supportsTunnelV3":true,"serviceSessions":true,
+                       "services":[{"service":"fs","action":"allow","expiresAt":null},
+                         {"service":"forward","action":"ask","expiresAt":null}],
                        "connections":[{"id":"$hostId","kind":"desktop","hostKind":"android",
                          "displayName":"Pixel","lastSeenAt":null,"sshDependencyIds":[]}]}
                     ]}
@@ -470,6 +473,7 @@ internal class RemoteDevicePolicyMutationTest : RemoteDeviceDirectoryFixture() {
             assertNull(phone.software)
             assertEquals(false, phone.canShare)
             assertEquals(false, ComputerMode.entries.any { it.supportedBy(phone) })
+            assertNull(phone.controlPolicy(Instant.parse("2026-12-18T12:00:00Z")))
             val state =
                 RemoteDeviceDirectoryUiState(
                     devices = devices,

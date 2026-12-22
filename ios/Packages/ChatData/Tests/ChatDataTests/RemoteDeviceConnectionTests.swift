@@ -19,7 +19,9 @@ import Testing
         {"devices":[{"id":"\(connectionID)","displayName":"Build Mac","accessAllowed":true,
         "accessExpiresAt":null,"connections":[{"id":"\(connectionID)","kind":"desktop",
         "displayName":"Build Mac","lastSeenAt":null,"sshDependencyIds":[]}]},
-        {"id":"\(phoneID)","displayName":"Pixel","services":[],"supportsTunnelV3":true,
+        {"id":"\(phoneID)","displayName":"Pixel","serviceSessions":true,"supportsTunnelV3":true,
+        "services":[{"service":"fs","action":"allow","expiresAt":null},
+        {"service":"forward","action":"ask","expiresAt":null}],
         "connections":[{"id":"\(phoneID)","kind":"desktop","hostKind":"android",
         "displayName":"Pixel","lastSeenAt":null,"sshDependencyIds":[]}]}]}
         """)
@@ -31,8 +33,34 @@ import Testing
   #expect(connection.kind == .desktop)
   let phone = try #require(devices.last)
   #expect(phone.id == phoneID)
+  #expect(phone.isAndroid)
   #expect(phone.connections.first?.hostKind == .android)
   #expect(phone.control.isEmpty)
+  let thread = UUID().uuidString
+  for scope in ["fs", "network"] {
+    let link =
+      "/chats/\(thread)?remoteConnectionApproval=\(phoneID)&remoteService=\(scope)&reason=Access&actionId=\(UUID())"
+    let action = try #require(
+      ChatRemoteDeviceApprovalAction.parse(link, webURL: fixture.baseURL, threadID: thread))
+    #expect(!phone.permitsRequest(action))
+    #expect(action.choices(in: [phone]).isEmpty)
+  }
+  let items = """
+    [{"deviceId":"\(phoneID)","service":"network","reason":"Forward","operations":["forward"]}]
+    """
+  var batch = URLComponents()
+  batch.path = "/remote/permissions/batch"
+  batch.queryItems = [
+    URLQueryItem(name: "actionId", value: UUID().uuidString),
+    URLQueryItem(name: "threadId", value: thread),
+    URLQueryItem(name: "callbackPrompt", value: "Continue"),
+    URLQueryItem(name: "items", value: items)
+  ]
+  let batchAction = try #require(
+    ChatRemoteDeviceApprovalAction.parse(
+      try #require(batch.string), webURL: fixture.baseURL, threadID: thread))
+  #expect(batchAction.batch?.items.first?.grants(on: phone) == nil)
+  #expect(batchAction.choices(in: [phone]).isEmpty)
 
   let recorded = requests.withLock { $0 }
   #expect(recorded == ["GET /api/remote-devices/directory"])

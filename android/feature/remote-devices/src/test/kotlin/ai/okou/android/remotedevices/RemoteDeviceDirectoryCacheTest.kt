@@ -414,6 +414,54 @@ internal class RemoteDeviceDirectoryCacheTest : RemoteDeviceDirectoryFixture() {
     }
 
     @Test
+    fun androidHostNeverProjectsFileServiceAsComputerControlPolicy() {
+        val now = Instant.parse("2026-12-18T12:00:00Z")
+        val future = "2026-12-18T13:00:00Z"
+        val phoneWithFilesOnly =
+            ownedDevice(
+                    services =
+                        listOf(
+                            RemoteDeviceServicePolicy(
+                                RemoteDevicePolicyService.FS,
+                                RemoteDevicePolicyAction.ALLOW,
+                                future,
+                            ),
+                            RemoteDeviceServicePolicy(
+                                RemoteDevicePolicyService.FORWARD,
+                                RemoteDevicePolicyAction.ASK,
+                            ),
+                        ),
+                    resourcePolicy = null,
+                    software = null,
+                    sharing = null,
+                )
+                .copy(isAndroidHost = true)
+        assertNull(phoneWithFilesOnly.controlPolicy(now))
+        assertFalse(phoneWithFilesOnly.isForwardAccessAllowed(now))
+        assertFalse(phoneWithFilesOnly.hasActiveAccess(now))
+
+        val phoneWithForward =
+            phoneWithFilesOnly.copy(
+                services =
+                    listOf(
+                        RemoteDeviceServicePolicy(
+                            RemoteDevicePolicyService.FS,
+                            RemoteDevicePolicyAction.ALLOW,
+                            future,
+                        ),
+                        RemoteDeviceServicePolicy(
+                            RemoteDevicePolicyService.FORWARD,
+                            RemoteDevicePolicyAction.ALLOW,
+                            future,
+                        ),
+                    ),
+            )
+        assertNull(phoneWithForward.controlPolicy(now))
+        assertTrue(phoneWithForward.isForwardAccessAllowed(now))
+        assertTrue(phoneWithForward.hasActiveAccess(now))
+    }
+
+    @Test
     fun forwardAccessDurationsAndUnifiedAccessFlagsRespectServerSemantics() {
         val now = Instant.parse("2026-12-18T12:00:00Z")
         val device =
