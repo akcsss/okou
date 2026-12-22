@@ -1,3 +1,4 @@
+import type { AndroidGrant } from "./android-node-host";
 import { sharedConnection } from "./remote-audience";
 import { verifyClerkComputerUseMembership } from "../external/clerk";
 import { command } from "ccstate";
@@ -62,18 +63,17 @@ export function availableServices(desktop: boolean, resources: boolean) {
 
 type Grant = typeof grants.$inferSelect;
 export function servicePolicies(
-  desktop: boolean,
+  services: readonly RemoteService[],
   saved: readonly Grant[],
-  legacy: { accessAllowed: boolean; accessExpiresAt: Date | null },
   now: Date,
-  { resources }: { resources?: boolean } = {},
+  legacy?: { accessAllowed: boolean; accessExpiresAt: Date | null },
 ): RemoteServicePolicy[] {
-  return availableServices(desktop, resources ?? false).map((service) => {
+  return services.map((service) => {
     const grant = saved.find((item) => {
       return item.service === service;
     });
     const inherited =
-      service !== "resources" && saved.length === 0 && legacy.accessAllowed;
+      service !== "resources" && saved.length === 0 && legacy?.accessAllowed;
     const expiresAt = grant
       ? grant.expiresAt
       : inherited
@@ -95,6 +95,7 @@ type DeadlineRequest = RemoteDeviceOwner & {
   runId: string | null;
   services: readonly RemoteService[];
   service: ComputerService;
+  android?: AndroidGrant;
 };
 
 export const serviceDeadline$ = command(
@@ -104,6 +105,31 @@ export const serviceDeadline$ = command(
     generation: number,
     signal: AbortSignal,
   ) => {
+    const currentHost = and(
+      eq(hosts.id, params.targetHostId),
+      eq(hosts.orgId, params.orgId),
+      isNull(hosts.revokedAt),
+      eq(hosts.connectionGeneration, generation),
+    );
+    if (params.android) {
+      // The grouped Control view requires exec. A phone has one operation per service.
+      const [grant] = await get(db$)
+        .select({ accessExpiresAt: grants.expiresAt })
+        .from(hosts)
+        .innerJoin(grants, eq(grants.connectionId, hosts.id))
+        .where(
+          and(
+            currentHost,
+            eq(hosts.userId, params.userId),
+            eq(hosts.status, "online"),
+            eq(grants.service, params.android.service),
+            eq(grants.action, "allow"),
+            remoteDeviceRunActive(params, params.android.runId),
+          ),
+        );
+      signal.throwIfAborted();
+      return grant;
+    }
     const [grant] = await get(db$)
       .select({ ownerId: hosts.userId, accessExpiresAt: access.expiresAt })
       .from(hosts)
@@ -118,10 +144,7 @@ export const serviceDeadline$ = command(
       )
       .where(
         and(
-          eq(hosts.id, params.targetHostId),
-          eq(hosts.orgId, params.orgId),
-          isNull(hosts.revokedAt),
-          eq(hosts.connectionGeneration, generation),
+          currentHost,
           or(eq(hosts.userId, params.userId), sharedConnection(params)),
           params.runId
             ? remoteDeviceRunActive(params, params.runId)

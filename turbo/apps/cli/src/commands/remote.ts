@@ -443,6 +443,8 @@ async function requestAccess(
 function describePermissions(device: ResolvedConnection) {
   const { services, accessAllowed, accessExpiresAt, ...identity } = device;
   if (!services) return { ...identity, accessAllowed, accessExpiresAt };
+  // A file grant on a phone never implies computer Control.
+  if (device.kind === "android") return { ...identity, services };
   const time = Date.now();
   return {
     ...identity,

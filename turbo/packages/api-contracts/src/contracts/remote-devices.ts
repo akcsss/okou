@@ -30,6 +30,8 @@ const serviceChange = discriminatedUnion("action", [
     service: accessTarget,
     action: literal("allow"),
     expiresIn: computerAccessDurationSchema.or(literal("2h")),
+    /** Required for grants from the session currently hosting this phone. */
+    connectionGeneration: number().int().positive().optional(),
   }).strict(),
   object({ service: accessTarget, action: literal("deny") }).strict(),
   object({ service: accessTarget, action: literal("ask") }).strict(),

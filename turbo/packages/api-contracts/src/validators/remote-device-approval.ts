@@ -76,11 +76,19 @@ export function computerServicePolicy(
 
 // Service-less Mac links predate groups. Default them to Control, excluding TCP.
 export function remoteApprovalScope(
-  device: Pick<RemoteDeviceDirectoryItem, "services" | "batchAccess">,
+  device: Pick<RemoteDeviceDirectoryItem, "services" | "batchAccess"> &
+    (Pick<RemoteDeviceDirectoryItem, "connections"> | { kind: string }),
   service: ApprovalService | undefined,
 ) {
   const { services, batchAccess } = device;
-  if (!services?.length) return undefined;
+  // Chat approvals cannot confirm a selection on the phone itself.
+  const phone =
+    "kind" in device
+      ? device.kind === "android"
+      : device.connections.some((connection) => {
+          return connection.hostKind === "android";
+        });
+  if (phone || !services?.length) return undefined;
   if (
     service
       ? service !== "control" &&

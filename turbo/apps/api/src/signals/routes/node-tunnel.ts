@@ -110,6 +110,7 @@ type NodeAccess =
       readonly ownerSession?: boolean;
       /** The calling run, for agent tokens. */
       readonly runId: string | null;
+      readonly androidRunId?: string;
     }
   | { readonly status: "denied"; readonly response: NodeAccessDenied };
 
@@ -128,7 +129,12 @@ const resolveNodeAccess$ = command(
     signal: AbortSignal,
     services: readonly RemoteService[],
     options:
-      | { kind: "dial" | "renew"; service: ComputerService; chrome: boolean }
+      | {
+          kind: "dial" | "renew";
+          service: ComputerService;
+          chrome: boolean;
+          operations: readonly NodeTunnelService[];
+        }
       | { kind: "grant"; terminal: boolean },
   ): Promise<NodeAccess> => {
     const auth = get(organizationAuthContext$);
@@ -163,6 +169,7 @@ const resolveNodeAccess$ = command(
                 runId,
                 chrome,
                 service: options.service,
+                operations: options.operations,
                 targetHostId: connectionId.toLowerCase(),
               },
               signal,
@@ -198,6 +205,7 @@ const resolveNodeAccess$ = command(
         "accessDeadline" in access ? access.accessDeadline : undefined,
       serviceSessions: access.serviceSessions,
       ownerSession: "ownerSession" in access ? access.ownerSession : undefined,
+      androidRunId: "androidRunId" in access ? access.androidRunId : undefined,
       runId,
     };
   },
@@ -432,7 +440,12 @@ const connectV3Inner$ = command(async ({ get, set }, signal: AbortSignal) => {
     body.data.connectionId,
     signal,
     mapNodeTunnelServices(body.data.services),
-    { kind: renewEndpoint ? "renew" : "dial", service, chrome },
+    {
+      kind: renewEndpoint ? "renew" : "dial",
+      service,
+      chrome,
+      operations: body.data.services,
+    },
   );
   signal.throwIfAborted();
   if (access.status === "denied") {
@@ -474,6 +487,7 @@ const connectV3Inner$ = command(async ({ get, set }, signal: AbortSignal) => {
     scope: body.data.services,
     service,
     chromeRunId: access.runId,
+    androidRunId: access.androidRunId,
     ownerSession: access.ownerSession === true,
     maxTtlSeconds: access.maxTtlSeconds,
     accessDeadline: access.accessDeadline,

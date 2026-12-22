@@ -130,6 +130,7 @@ export function signNodeTicket(
         readonly service: "control" | "network";
         readonly scope: readonly NodeTunnelService[];
         readonly chromeRunId?: string | null;
+        readonly androidRunId?: string;
       }
     | {
         readonly service: "network";
@@ -157,7 +158,13 @@ export function signNodeTicket(
   // short-lived service grants out of sessions opened with a longer lifetime.
   // Re-authentication cannot switch between an agent and the device owner.
   const accessor = `${params.orgId}:${params.userId}`;
-  const subject = params.ownerSession ? `${accessor}:owner` : accessor;
+  // Device sessions compare the signed subject at reauth. The runId claim
+  // belongs to Sandbox tickets and cannot carry device revocation counters.
+  const subject = params.ownerSession
+    ? `${accessor}:owner`
+    : "androidRunId" in params && params.androidRunId
+      ? `${accessor}:run:${params.androidRunId}`
+      : accessor;
   const ticket = signTicket(NODE_TICKET_TYPE, {
     iss: NODE_TICKET_ISSUER,
     aud: params.nodeId,

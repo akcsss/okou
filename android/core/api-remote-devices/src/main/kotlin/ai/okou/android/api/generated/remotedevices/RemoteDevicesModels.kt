@@ -480,6 +480,7 @@ data class SetRemoteDeviceServiceAccessRequestVariant1(
     val `service`: SetRemoteDeviceServiceAccessRequestVariant1Service,
     val `action`: SetRemoteDeviceServiceAccessRequestVariant1Action,
     val `expiresIn`: SetRemoteDeviceServiceAccessRequestVariant1ExpiresIn,
+    val `connectionGeneration`: Long? = null,
 ) : SetRemoteDeviceServiceAccessRequest
 
 @Serializable

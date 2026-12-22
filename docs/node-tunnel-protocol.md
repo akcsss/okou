@@ -167,6 +167,40 @@ scope confirm device-wide access for the current recipient. Explicit denials
 and longer grants are retained. Device management surfaces expose Control,
 with Network available through the CLI and explicit requests.
 
+### Android phone access
+
+A phone registers the four base capabilities described in the welcome below.
+It may also advertise the operations enabled for this registration.
+
+| Capability                  | Grant     | Service and only permitted request |
+| --------------------------- | --------- | ---------------------------------- |
+| `node.android.fs.read.v1`   | `fs`      | Control with `["svc:fs"]`          |
+| `node.android.fs.create.v1` | `fs`      | Control with `["svc:fs"]`          |
+| `node.android.tcp.v1`       | `forward` | Network with `["tcp"]`             |
+
+The directory reports one policy per enabled service and ignores device-wide
+access. A phone can register with no operations. A route refresh can update
+address hints within a generation. Changing the endpoint, enabled operations
+or local selection requires retiring the old host and registering again.
+Grants belong to the installation. They apply only when the new registration
+enables that service and the user has confirmed the local selection.
+A saved grant never selects a folder or network destination on the phone.
+
+The owner expands access through
+`PUT /api/remote-devices/:deviceId/service-access` with `action: "allow"`,
+the exact grant, `expiresIn` and the current `connectionGeneration` from
+the hosting session. Other owner sessions can restrict access using `ask` or
+`deny`. Chat, batch, interactive and shared-member approvals cannot grant
+phone access.
+
+Only the owner's active Run may dial or renew. Admission checks the raw request
+against the table and the corresponding unexpired grant row. This excludes
+`svc:meta` even though it shares the computer file grant. Android tickets bind
+`:run:<runId>` into the subject before any grant deadline. The host compares
+that subject, the operation and the access version during reauthentication.
+The phone's handler must separately enforce the selected tree, read and
+create-only rights, or the approved numeric address, port and network.
+
 ### Chrome operations
 
 Each Chrome session has a single signed Control operation. Web clients may
@@ -337,7 +371,7 @@ base64url(header) "." base64url(payload) "." base64url(signature)
 | ---------------- | ------------------------------------------------------------------------- |
 | `iss`            | Always `okou-api`                                                         |
 | `aud`            | Device host ID or Sandbox Thread ID                                       |
-| `sub`            | `<orgId>:<userId>`, suffixed with `:<access_exp>` for time-limited access |
+| `sub`            | `<orgId>:<userId>` plus optional `:run:<runId>` and `:<access_exp>` parts |
 | `owner`          | Optional true for interactive sessions. Also adds `:owner` to `sub`.      |
 | `access_exp`     | Optional absolute grant deadline in Unix seconds                          |
 | `scope`          | One device or Sandbox service                                             |
@@ -376,9 +410,9 @@ base64url(header) "." base64url(payload) "." base64url(signature)
 | `svc:exec`            | `svc:control` | `exec`      | cli              |
 | `tcp://<host>:<port>` | `svc:network` | `tcp`       | cli              |
 
-The `forward` permission grants `tcp` access to any TCP port reachable from
-the device, including local, private network and public destinations. This also
-applies to existing grants once the device upgrades. The CLI listens only on
+On computers, `forward` grants `tcp` access to any TCP port reachable from
+the device, including local, private network and public destinations. This
+also applies to existing grants once the device upgrades. The CLI listens only on
 `127.0.0.1`. For example, `okou remote pipe 8080 --remote-host printer.local
 --remote-port 80 --connection-id <id> --reason "Preview printer status"`
 asks the device to resolve `printer.local` and connect to port 80. The target

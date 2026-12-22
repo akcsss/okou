@@ -18,6 +18,7 @@ import {
   NODE_SCREEN_CAPABILITY,
   NODE_CHROME_CAPABILITY,
   type IrohHostTransport,
+  type NodeTunnelService,
 } from "@okouai/api-contracts/contracts/node-tunnel";
 import type { ComputerUseIrohTransport } from "@okouai/db/jsonb-contracts/computer-use-host";
 import type {
@@ -46,7 +47,12 @@ import {
 } from "../../lib/desktop-compatibility";
 import { androidMinimumSupportedVersion } from "../../lib/android-client-compatibility";
 import { compareAndroidVersions } from "@okouai/api-contracts/validators/android-version";
-import { androidHostCondition, validAndroidHost } from "./android-node-host";
+import {
+  androidHostCondition,
+  type AndroidGrant,
+  requestedAndroidGrant,
+  validAndroidHost,
+} from "./android-node-host";
 import { desktopVersionIsSupported } from "../../lib/desktop-version";
 import { providerUnavailable } from "../../lib/error";
 import { logger } from "../../lib/log";
@@ -1021,6 +1027,17 @@ function hostTransport(host: ComputerUseHostRow) {
   };
 }
 
+function supportsHostChrome(host: ComputerUseHostRow) {
+  return (
+    host.sessionId &&
+    !isNodeHostSessionId(host.sessionId) &&
+    host.permissions.accessibility &&
+    host.permissions.screenRecording &&
+    host.supportedCapabilities.includes(NODE_SCREEN_CAPABILITY) &&
+    host.supportedCapabilities.includes(NODE_CHROME_CAPABILITY)
+  );
+}
+
 interface NodeAccessParams {
   readonly established: boolean;
   readonly terminal?: boolean;
@@ -1035,6 +1052,7 @@ const resolveOnlineTargetHost$ = command(
     { get, set },
     params: NodeAccessParams & {
       readonly runId?: string | null;
+      readonly operations?: readonly NodeTunnelService[];
       readonly ownerSession?: boolean;
       readonly chrome?: boolean;
       readonly requireScreenForDesktop?: boolean;
@@ -1063,10 +1081,15 @@ const resolveOnlineTargetHost$ = command(
       )
       .limit(1);
     signal.throwIfAborted();
-    // All admission paths cross here, including owner sessions and renewals.
-    // A phone has no eligible ticket until operation-specific grants are available.
-    if (!host || isAndroidHost(host.supportedCapabilities)) {
+    if (!host) {
       return { status: "not_found" as const };
+    }
+    let android: AndroidGrant | undefined;
+    if (isAndroidHost(host.supportedCapabilities)) {
+      android = requestedAndroidGrant(host, params);
+      if (!android) {
+        return { status: "not_found" as const };
+      }
     }
     const availability = await set(computerUseHostAvailability$, host, signal, {
       established: params.established,
@@ -1076,13 +1099,7 @@ const resolveOnlineTargetHost$ = command(
       return { status: "host_offline" as const };
     }
     if (
-      (params.chrome &&
-        (!host.sessionId ||
-          isNodeHostSessionId(host.sessionId) ||
-          !host.permissions.accessibility ||
-          !host.permissions.screenRecording ||
-          !host.supportedCapabilities.includes(NODE_SCREEN_CAPABILITY) ||
-          !host.supportedCapabilities.includes(NODE_CHROME_CAPABILITY))) ||
+      (params.chrome && !supportsHostChrome(host)) ||
       (params.requireScreenForDesktop &&
         params.services.includes("desktop") &&
         !host.supportedCapabilities.includes(NODE_SCREEN_CAPABILITY)) ||
@@ -1093,7 +1110,7 @@ const resolveOnlineTargetHost$ = command(
     ) {
       return { status: "host_unsupported" as const };
     }
-    return { status: "online" as const, host };
+    return { status: "online" as const, host, android };
   },
 );
 
@@ -1108,6 +1125,7 @@ export const resolveGrantedNodeAccess$ = command(
     params: NodeAccessParams & {
       readonly chrome?: boolean;
       readonly runId: string | null;
+      readonly operations: readonly NodeTunnelService[];
       readonly service: ComputerService;
     },
     signal: AbortSignal,
@@ -1121,6 +1139,7 @@ export const resolveGrantedNodeAccess$ = command(
         readonly accessVersion?: NodeAccessVersion;
         readonly serviceSessions: boolean;
         readonly irohTransport: ComputerUseIrohTransport | null;
+        readonly androidRunId?: string;
         readonly maxTtlSeconds?: number;
         readonly accessDeadline?: number;
       }
@@ -1145,10 +1164,11 @@ export const resolveGrantedNodeAccess$ = command(
       hostId: host.id,
       connectionGeneration: host.connectionGeneration,
       ...hostTransport(host),
+      androidRunId: resolved.android?.runId,
     };
     const device = await set(
       serviceDeadline$,
-      params,
+      { ...params, android: resolved.android },
       host.connectionGeneration,
       signal,
     );
@@ -1228,6 +1248,21 @@ export const resolveBrowserNodeAccess$ = command(
   },
 );
 
+// A change of endpoint or enabled operations requires a new generation.
+function sameAndroidRegistration(
+  host: ComputerUseHostRow,
+  capabilities: readonly string[],
+  endpointId: string | undefined,
+) {
+  return (
+    host.irohTransport?.endpointId === endpointId &&
+    host.supportedCapabilities.length === capabilities.length &&
+    host.supportedCapabilities.every((capability) => {
+      return capabilities.includes(capability);
+    })
+  );
+}
+
 export const syncComputerUseHostState$ = command(
   async (
     { set },
@@ -1253,6 +1288,16 @@ export const syncComputerUseHostState$ = command(
     const verifiedIroh = verifyRuntime(params, host.installationId);
     if (verifiedIroh.status !== "verified") {
       return verifiedIroh;
+    }
+    if (
+      isAndroidHost(supportedCapabilities) &&
+      !sameAndroidRegistration(
+        host,
+        supportedCapabilities,
+        verifiedIroh.value?.endpointId,
+      )
+    ) {
+      return { status: "invalid_host_profile" };
     }
     const now = nowDate();
     const irohChanged =

@@ -6,7 +6,11 @@ import {
 } from "@okouai/db/schema/remote-sharing";
 import { mayUseSharedHost$ } from "./remote-sharing";
 import type { RemoteServiceChange } from "@okouai/api-contracts/contracts/remote-devices";
-import { isNodeHostSessionId } from "./computer-use-host-auth.service";
+import {
+  computerUseHostAuthorityCondition,
+  isNodeHostSessionId,
+} from "./computer-use-host-auth.service";
+import { androidServices } from "./android-node-host";
 import {
   isAndroidHost,
   NODE_SCREEN_CAPABILITY,
@@ -264,10 +268,55 @@ function advanceMemberVersions(owner: RemoteDeviceOwner) {
        )`;
 }
 
+export type ServiceActor = RemoteDeviceOwner & { readonly sessionId?: string };
+
+function serviceChangeTarget(
+  actor: ServiceActor,
+  deviceId: string,
+  host: { userId: string; capabilities: readonly string[] },
+  change: ServiceChange,
+) {
+  if (!isAndroidHost(host.capabilities)) {
+    if (
+      change.action === "allow" &&
+      change.connectionGeneration !== undefined
+    ) {
+      return undefined;
+    }
+    return ownedConnection(actor, deviceId);
+  }
+  if (
+    host.userId !== actor.userId ||
+    change.action === "approve" ||
+    (change.service !== "fs" && change.service !== "forward")
+  ) {
+    return undefined;
+  }
+  // Any owner session may restrict access, even after Stop.
+  if (change.action !== "allow") {
+    return ownedConnection(actor, deviceId);
+  }
+  if (
+    !actor.sessionId ||
+    !change.connectionGeneration ||
+    !androidServices(host.capabilities).includes(change.service)
+  ) {
+    return undefined;
+  }
+  // Match the confirming session and generation under the registration lock.
+  return computerUseHostAuthorityCondition({
+    userId: actor.userId,
+    orgId: actor.orgId,
+    sessionId: actor.sessionId,
+    hostId: deviceId,
+    connectionGeneration: change.connectionGeneration,
+  });
+}
+
 export const changeRemoteService$ = command(
   async (
     { get, set },
-    owner: RemoteDeviceOwner,
+    owner: ServiceActor,
     deviceId: string,
     requested: ServiceChange,
     signal: AbortSignal,
@@ -289,16 +338,20 @@ export const changeRemoteService$ = command(
       )
       .limit(1);
     signal.throwIfAborted();
-    if (!host?.sessionId || isAndroidHost(host.capabilities)) {
+    if (!host?.sessionId) {
       return undefined;
     }
+    const targetHost = serviceChangeTarget(owner, deviceId, host, requested);
+    if (!targetHost) {
+      return undefined;
+    }
+    const own = host.userId === owner.userId;
     const node = isNodeHostSessionId(host.sessionId);
     const change =
       requested.service === "ios-connection" && !node
         ? { ...requested, service: "mac" as const }
         : requested;
     const desktop = host.capabilities.includes(NODE_SCREEN_CAPABILITY);
-    const own = host.userId === owner.userId;
     const policy = servicePolicyChange(owner, deviceId, change, {
       desktop: desktop && own,
       resources: own && host.capabilities.includes(NODE_RESOURCES_CAPABILITY),
@@ -351,7 +404,7 @@ export const changeRemoteService$ = command(
       await set(writeDb$).execute(sql`
     WITH owned AS MATERIALIZED (
       SELECT id, display_name, access_allowed, access_expires_at, ${desktop}::boolean AS desktop
-      FROM ${hosts} WHERE ${ownedConnection(owner, deviceId)}
+      FROM ${hosts} WHERE ${targetHost}
         AND (NOT ${approval} OR ((${batch} OR NOT access_allowed OR access_expires_at <= ${timestamp}) AND ${policy.mayApprove}))
 AND ${hosts.supportedCapabilities} @> jsonb_build_array(${NODE_TUNNEL_V3_CAPABILITY}::text, ${NODE_V3_PRESENCE}::text)
         AND ${eq(hosts.connectionGeneration, host.generation)}

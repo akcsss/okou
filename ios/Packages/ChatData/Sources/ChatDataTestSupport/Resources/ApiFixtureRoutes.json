@@ -654,7 +654,7 @@
     {"anyOf":[435,436]},
     {"literals":["2h"],"types":["string"]},
     {"anyOf":[415,438]},
-    {"additionalProperties":31,"properties":{"service":437,"action":303,"expiresIn":439},"required":["service","action","expiresIn"],"types":["object"]},
+    {"additionalProperties":31,"properties":{"service":437,"action":303,"expiresIn":439,"connectionGeneration":162},"required":["service","action","expiresIn"],"types":["object"]},
     {"additionalProperties":31,"properties":{"service":437,"action":305},"required":["service","action"],"types":["object"]},
     {"literals":["ask"],"types":["string"]},
     {"additionalProperties":31,"properties":{"service":437,"action":442},"required":["service","action"],"types":["object"]},

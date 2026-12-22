@@ -17,6 +17,7 @@ import { NODE_HOST_SESSION_PREFIX } from "../services/computer-use-host-auth.ser
 import { shareConnection$ } from "../services/remote-sharing";
 import {
   changeRemoteService$,
+  type ServiceActor,
   type ServiceChange,
 } from "../services/remote-service-change";
 import {
@@ -333,7 +334,7 @@ const setSharing$ = command(async ({ get, set }, signal: AbortSignal) => {
 const applyServiceChange$ = command(
   async (
     { set },
-    owner: RemoteDeviceOwner,
+    owner: ServiceActor,
     deviceId: string,
     change: ServiceChange,
     signal: AbortSignal,

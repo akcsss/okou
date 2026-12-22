@@ -1091,7 +1091,7 @@ describe("Native Computer Use session authentication", () => {
     expect(list.body.projects).toStrictEqual([]);
   });
 
-  it("lists a restricted Android host beside a desktop for its owner and Run without authorizing access", async () => {
+  async function androidRun() {
     setupOkouRelayEnv();
     const { owner } = standaloneOwner();
     const chat = await publicChatActor(context, {
@@ -1112,6 +1112,406 @@ describe("Native Computer Use session authentication", () => {
       authorization: "Bearer " + okouTokenFromExecution(execution),
     };
     signInAndroid(owner);
+    context.mocks.ably.presenceGet.mockResolvedValue({
+      items: [{ clientId: owner.userId }],
+    });
+    return { owner, agentHeaders, execution };
+  }
+
+  it("binds phone grants to the hosting session and the enabled operations of its registration", async () => {
+    const { owner, agentHeaders } = await androidRun();
+    const headers = sessionHeaders;
+    const host = sessionHosts();
+    const devices = setupApp({ context, routes: remoteDevicesRoutes })(
+      remoteDevicesContract,
+    );
+    const node = setupApp({ context, routes: nodeTunnelRoutes })(
+      nodeTunnelContract,
+    );
+    const phone = androidBody();
+    phone.supportedCapabilities.push("node.android.fs.create.v1");
+    const {
+      body: { hostId, connectionGeneration },
+    } = await accept(host.register({ headers, body: phone }), [200]);
+    const params = { hostId };
+    const access = { headers, params: { deviceId: hostId } };
+    const allow = (
+      service: "fs" | "forward" | "control" | "all" | "mac",
+      generation?: number,
+    ) => {
+      return devices.setServiceAccess({
+        ...access,
+        body: {
+          service,
+          action: "allow",
+          expiresIn: "1h",
+          connectionGeneration: generation,
+        },
+      });
+    };
+    const state = { ...phone, connectionGeneration };
+    for (const body of [
+      {
+        ...state,
+        supportedCapabilities: [
+          ...phone.supportedCapabilities,
+          "node.android.fs.read.v1",
+        ],
+      },
+      {
+        ...state,
+        irohTransport: androidBody(phone.installationId).irohTransport,
+      },
+    ]) {
+      await accept(host.state({ headers, params, body }), [403]);
+    }
+    await accept(
+      host.state({
+        headers,
+        params,
+        body: {
+          ...state,
+          supportedCapabilities: [...phone.supportedCapabilities].reverse(),
+          irohTransport: {
+            ...phone.irohTransport,
+            directAddrs: ["192.168.1.50:51820"],
+          },
+        },
+      }),
+      [200],
+    );
+    await accept(allow("fs"), [404]);
+    for (const service of ["forward", "control", "all", "mac"] as const) {
+      await accept(allow(service, connectionGeneration), [404]);
+    }
+    const member = createBddApi(context).user({
+      orgId: owner.orgId,
+      orgRole: "org:member",
+    });
+    signInDesktop(member);
+    await accept(allow("fs", connectionGeneration), [404]);
+    signInAndroid(owner);
+    await accept(allow("fs", connectionGeneration), [204]);
+    const first = await accept(devices.list({ headers }), [200]);
+    expect(first.body.devices[0]?.services).toMatchObject([
+      { service: "fs", action: "allow" },
+    ]);
+    const tcp = androidBody(phone.installationId);
+    tcp.supportedCapabilities.push("node.android.tcp.v1");
+    const next = await accept(host.register({ headers, body: tcp }), [200]);
+    expect(next.body.hostId).toBe(hostId);
+    const generation = next.body.connectionGeneration;
+    await accept(allow("forward", connectionGeneration), [404]);
+    await accept(allow("fs", generation), [404]);
+    await accept(
+      node.connectV3({
+        headers: agentHeaders,
+        query: { service: "control" },
+        body: { connectionId: hostId, services: ["svc:fs"] },
+      }),
+      [403],
+    );
+    await accept(allow("forward", generation), [204]);
+    const second = await accept(devices.list({ headers }), [200]);
+    expect(second.body.devices[0]?.services).toMatchObject([
+      { service: "forward", action: "allow" },
+    ]);
+    await accept(
+      node.connectV3({
+        headers: agentHeaders,
+        query: { service: "network" },
+        body: { connectionId: hostId, services: ["tcp"] },
+      }),
+      [200],
+    );
+    await accept(
+      host.stop({
+        headers,
+        params,
+        body: { connectionGeneration: generation },
+      }),
+      [200],
+    );
+    await accept(allow("forward", generation), [404]);
+    setAuthToken(owner, "another-owner-session");
+    await accept(
+      devices.setServiceAccess({
+        ...access,
+        body: { service: "forward", action: "ask" },
+      }),
+      [204],
+    );
+  });
+
+  it("rejects chat approvals for a phone and expires both file dial and renewal", async () => {
+    const { agentHeaders } = await androidRun();
+    const headers = sessionHeaders;
+    const devices = setupApp({ context, routes: remoteDevicesRoutes })(
+      remoteDevicesContract,
+    );
+    const node = setupApp({ context, routes: nodeTunnelRoutes })(
+      nodeTunnelContract,
+    );
+    const phone = androidBody();
+    phone.supportedCapabilities.push(
+      "node.android.fs.read.v1",
+      "node.android.fs.create.v1",
+    );
+    const {
+      body: { hostId: deviceId, connectionGeneration },
+    } = await accept(sessionHosts().register({ headers, body: phone }), [200]);
+    const {
+      body: { chatThreadId: threadId, devices: listed },
+    } = await accept(
+      devices.listForRun({ headers: agentHeaders, query: {} }),
+      [200],
+    );
+    expect(listed[0]?.services).toStrictEqual([
+      { service: "fs", action: "ask", expiresAt: null },
+    ]);
+    const params = { deviceId };
+    await accept(
+      devices.setServiceAccess({
+        headers,
+        params,
+        body: { service: "fs", action: "approve", threadId },
+      }),
+      [404],
+    );
+    const request = {
+      actionId: randomUUID(),
+      threadId,
+      callbackPrompt: "Review the selected file",
+      items: JSON.stringify([
+        {
+          deviceId,
+          service: "control",
+          operations: ["fs"],
+          reason: "Review file",
+        },
+      ]),
+    };
+    await accept(
+      devices.requestBatch({ headers: agentHeaders, body: request }),
+      [204],
+    );
+    await accept(
+      devices.approveBatch({ headers, body: { ...request, expiresIn: "1h" } }),
+      [409],
+    );
+    const connect = (renewEndpoint?: string) => {
+      return node.connectV3({
+        headers: agentHeaders,
+        query: { service: "control", renewEndpoint },
+        body: { connectionId: deviceId, services: ["svc:fs"] },
+      });
+    };
+    await accept(connect(), [403]);
+    const start = nowDate().getTime();
+    mockNow(start);
+    await accept(
+      devices.setServiceAccess({
+        headers,
+        params,
+        body: {
+          service: "fs",
+          action: "allow",
+          connectionGeneration,
+          expiresIn: "1h",
+        },
+      }),
+      [204],
+    );
+    await accept(connect(), [200]);
+    mockNow(start + 3_600_000);
+    for (const endpoint of [undefined, phone.irohTransport.endpointId]) {
+      const rejected = await accept(connect(endpoint), [403]);
+      expect(rejected.body.error.code).toBe("REMOTE_DEVICE_ACCESS_REQUIRED");
+    }
+    const expired = await accept(devices.list({ headers }), [200]);
+    expect(expired.body.devices[0]?.services).toStrictEqual([
+      { service: "fs", action: "ask", expiresAt: null },
+    ]);
+  });
+
+  it("issues independent phone tickets only for enabled and granted operations", async () => {
+    const { owner, agentHeaders, execution } = await androidRun();
+    const devices = setupApp({ context, routes: remoteDevicesRoutes })(
+      remoteDevicesContract,
+    );
+    const node = setupApp({ context, routes: nodeTunnelRoutes })(
+      nodeTunnelContract,
+    );
+    const host = sessionHosts();
+    const headers = sessionHeaders;
+    const phone = androidBody();
+    phone.supportedCapabilities.push(
+      "node.android.fs.read.v1",
+      "node.android.tcp.v1",
+    );
+    const {
+      body: { hostId: connectionId, connectionGeneration },
+    } = await accept(host.register({ headers, body: phone }), [200]);
+    const params = { deviceId: connectionId };
+    const grant = (service: "fs" | "forward") => {
+      return devices.setServiceAccess({
+        headers,
+        params,
+        body: {
+          service,
+          action: "allow",
+          connectionGeneration,
+          expiresIn: "1h",
+        },
+      });
+    };
+    const files = (renewEndpoint?: string) => {
+      return node.connectV3({
+        headers: agentHeaders,
+        query: { service: "control", renewEndpoint },
+        body: { connectionId, services: ["svc:fs"] },
+      });
+    };
+    const network = (renewEndpoint?: string) => {
+      return node.connectV3({
+        headers: agentHeaders,
+        query: { service: "network", renewEndpoint },
+        body: { connectionId, services: ["tcp"] },
+      });
+    };
+    const endpoint = phone.irohTransport.endpointId;
+    const claims = (ticket: string): unknown => {
+      return JSON.parse(
+        Buffer.from(ticket.split(".")[1] ?? "", "base64url").toString(),
+      );
+    };
+    await accept(files(), [403]);
+    await accept(network(), [403]);
+    await accept(grant("fs"), [204]);
+    await accept(network(), [403]);
+    const first = await accept(files(), [200]);
+    const directory = await accept(
+      devices.listForRun({ headers: agentHeaders, query: {} }),
+      [200],
+    );
+    const policies = directory.body.devices[0]?.services;
+    expect(policies).toStrictEqual([
+      { service: "fs", action: "allow", expiresAt: expect.any(String) },
+      { service: "forward", action: "ask", expiresAt: null },
+    ]);
+    const deadline = Math.floor(
+      Date.parse(policies?.[0]?.expiresAt ?? "") / 1000,
+    );
+    const fileClaims = {
+      sub: `${owner.orgId}:${owner.userId}:run:${execution.runId}:${deadline}`,
+      aud: connectionId,
+      eid: endpoint,
+      access_exp: deadline,
+      operations: ["fs"],
+      scope: ["svc:control"],
+      access_version: {
+        generation: connectionGeneration,
+        control: 0,
+        network: 0,
+      },
+    };
+    expect(claims(first.body.ticket)).toMatchObject(fileClaims);
+    const renewed = await accept(files(endpoint), [200]);
+    expect(claims(renewed.body.ticket)).toMatchObject(fileClaims);
+    await accept(files("f".repeat(64)), [403]);
+    await accept(grant("forward"), [204]);
+    await accept(files(), [200]);
+    const tcp = await accept(network(), [200]);
+    expect(claims(tcp.body.ticket)).toMatchObject({
+      operations: ["tcp"],
+      scope: ["svc:network"],
+      access_version: { generation: connectionGeneration },
+    });
+    await accept(
+      node.connectV3({
+        headers,
+        query: { service: "control" },
+        body: { connectionId, services: ["svc:fs"] },
+      }),
+      [404],
+    );
+    for (const services of [
+      ["svc:meta"],
+      ["svc:resources"],
+      ["svc:fs", "svc:exec"],
+      ["svc:meta", "svc:fs"],
+      ["svc:fs", "tcp"],
+    ] as const) {
+      for (const renewEndpoint of [undefined, endpoint]) {
+        await accept(
+          node.connectV3({
+            headers: agentHeaders,
+            query: { service: "control", renewEndpoint },
+            body: { connectionId, services: [...services] },
+          }),
+          [403],
+        );
+      }
+    }
+    setAuthToken(owner, "another-owner-session");
+    await accept(
+      devices.setServiceAccess({
+        headers,
+        params,
+        body: { service: "fs", action: "deny" },
+      }),
+      [204],
+    );
+    await accept(files(endpoint), [403]);
+    await accept(grant("fs"), [404]);
+    const independent = await accept(network(endpoint), [200]);
+    expect(claims(independent.body.ticket)).toMatchObject({
+      access_version: { control: 1, network: 0 },
+    });
+    signInAndroid(owner);
+    await accept(grant("fs"), [204]);
+    const regranted = await accept(files(), [200]);
+    expect(claims(regranted.body.ticket)).toMatchObject({
+      access_version: { control: 1, network: 0 },
+    });
+    await accept(
+      devices.setServiceAccess({
+        headers,
+        params,
+        body: { service: "forward", action: "ask" },
+      }),
+      [204],
+    );
+    await accept(network(endpoint), [403]);
+    await accept(files(endpoint), [200]);
+    await accept(grant("forward"), [204]);
+    const versions = await accept(
+      host.v3Access({
+        headers,
+        params: { hostId: connectionId },
+        body: { connectionGeneration },
+      }),
+      [200],
+    );
+    expect(versions.body).toStrictEqual({
+      generation: connectionGeneration,
+      control: 1,
+      network: 1,
+    });
+    const newNetwork = await accept(network(), [200]);
+    expect(claims(newNetwork.body.ticket)).toMatchObject({
+      access_version: versions.body,
+    });
+    await createRunsApi(context).requestCancelRun(
+      owner,
+      execution.runId,
+      [200],
+    );
+    await accept(network(endpoint), [403]);
+  });
+
+  it("lists a restricted Android host beside a desktop for its owner and Run without authorizing access", async () => {
+    const { agentHeaders } = await androidRun();
     const headers = sessionHeaders;
     const host = sessionHosts();
     const desktop = await accept(

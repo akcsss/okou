@@ -42,7 +42,8 @@ export function supportsV3ServiceSessions(capabilities: readonly string[]) {
   return (
     supportsTunnelV3(capabilities) &&
     capabilities.includes(NODE_SERVICE_CAPABILITY) &&
-    capabilities.includes(NODE_RESOURCES_CAPABILITY)
+    (isAndroidHost(capabilities) ||
+      capabilities.includes(NODE_RESOURCES_CAPABILITY))
   );
 }
 

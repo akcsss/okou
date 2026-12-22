@@ -74,7 +74,7 @@ it("shows a phone separately from computers in a mixed Run directory", async () 
     accessAllowed: false,
     accessExpiresAt: null,
     supportsTunnelV3: true,
-    services: [],
+    services: [{ service: "fs", action: "ask", expiresAt: null }],
     connections: [
       {
         id,
@@ -102,12 +102,33 @@ it("shows a phone separately from computers in a mixed Run directory", async () 
         lastSeenAt: null,
         kind: "android",
         supportsTunnelV3: true,
-        services: [],
+        services: phone.services,
       },
     ],
   });
   await createRemoteCommand().parseAsync(["show", id], { from: "user" });
   expect(log.mock.lastCall?.[0]).toContain("Android: Pixel");
+  expect(log.mock.lastCall?.[0]).toContain("fs=ask");
+
+  vi.stubEnv("OKOU_APP_URL", "https://app.okou.ai");
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(process, "exit").mockImplementation(() => {
+    throw new Error("process.exit called");
+  });
+  await expect(
+    createRemoteCommand().parseAsync(
+      [
+        "request-access",
+        id,
+        "--reason",
+        "Read file",
+        "--callback-prompt",
+        "Review the file",
+      ],
+      { from: "user" },
+    ),
+  ).rejects.toThrow("process.exit called");
+  expect(error.mock.calls.flat().join(" ")).toContain("unavailable or denied");
 });
 
 it("prints exact connection IDs and builds a Chat-scoped approval link from the Run directory", async () => {

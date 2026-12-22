@@ -6,7 +6,8 @@ import {
 import { audience, mayUseSharedHost$ } from "./remote-sharing";
 import { isNodeHostSessionId } from "./computer-use-host-auth.service";
 import { remoteServiceGrants } from "@okouai/db/schema/remote-service-grant";
-import { servicePolicies } from "./remote-service-access";
+import { availableServices, servicePolicies } from "./remote-service-access";
+import { androidServices } from "./android-node-host";
 import {
   REMOTE_SHARE_CAPABILITY,
   REMOTE_UPDATE_CAPABILITY,
@@ -114,11 +115,10 @@ const sharedDevices$ = command(
           continue;
         }
         const services = servicePolicies(
-          false,
+          availableServices(false, false),
           group.flatMap((item) => {
             return item.grant ? [item.grant] : [];
           }),
-          { accessAllowed: false, accessExpiresAt: null },
           nowDate(),
         );
         devices.push({
@@ -262,14 +262,16 @@ function directoryDevice(
     sshDependencyIds: [],
   };
   if (isAndroidHost(row.capabilities)) {
-    // The phone does not inherit desktop grants, owner access or update policy.
+    const services = servicePolicies(
+      androidServices(row.capabilities),
+      saved ?? [],
+      nowDate(),
+    );
     return {
       id: row.id,
       displayName: row.displayName,
-      accessAllowed: false,
-      accessExpiresAt: null,
-      supportsTunnelV3: true,
-      services: [],
+      ...sessionFeatures(row.capabilities),
+      ...directoryAccess(services, false),
       connections: [{ ...connection, hostKind: "android" }],
     };
   }
@@ -281,9 +283,15 @@ function directoryDevice(
   const features = browserFeatures(row.capabilities);
   const batch = node === false;
   const services = supported
-    ? servicePolicies(supportsRemoteDesktop, saved ?? [], row, nowDate(), {
-        resources: features.supportsResources,
-      })
+    ? servicePolicies(
+        availableServices(
+          supportsRemoteDesktop,
+          features.supportsResources ?? false,
+        ),
+        saved ?? [],
+        nowDate(),
+        row,
+      )
     : [];
   return {
     id: row.id,
