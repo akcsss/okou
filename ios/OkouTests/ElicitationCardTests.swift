@@ -382,6 +382,7 @@ final class ElicitationCardTests: XCTestCase {
     var tool = "read"
     var dropAnswerResponse = false
     var question = "Read this email?"
+    var account = "test@example.org"
     let token = "11111111-2222-4333-8444-555555555555"
 
     var marker: String {
@@ -400,7 +401,7 @@ final class ElicitationCardTests: XCTestCase {
       }
       return """
         {"v":1,"source":"google-gmail-mcp","message":"\(question)",
-         "toolContext":"google-gmail-mcp · get_thread · primary · test@example.org",
+         "toolContext":"google-gmail-mcp · get_thread · primary · \(account)",
          "requestedSchema":{"type":"object","properties":{"approval_choice":{"type":"string",
          "enum":["ALLOW_ONCE","DENY_ONCE","ALLOW_TOOL_ALWAYS"],
          "enumNames":["Allow once","Don't allow","Always allow this tool"]}},"required":["approval_choice"]}}
@@ -544,15 +545,30 @@ final class ElicitationCardTests: XCTestCase {
 extension ElicitationCardTests {
   // On-demand simulator capture of the native app view and the existing fixture only.
   func testCaptureMemberApproval() async throws {
+    try await captureApproval(
+      name: "PREVIEW", account: "test@example.org", width: 390, size: .large)
+  }
+
+  func testCaptureLargeMemberApproval() async throws {
+    try await captureApproval(
+      name: "LARGE", account: "project-updates-and-notifications@example.org",
+      width: 320, size: .accessibility1)
+  }
+
+  private func captureApproval(
+    name: String, account: String, width: CGFloat, size: DynamicTypeSize
+  ) async throws {
     let question =
       "This agent needs your permission to read content from outside its approved list based on your organization's policy. Do you want to allow this?"
-    let scope = try setup(member: MemberFixture(question: question))
+    let scope = try setup(member: MemberFixture(question: question, account: account))
     _ = try await scope.card.graph.get(scope.card.receipt).value
     let decision = try XCTUnwrap(scope.card.current.googleApproval)
     XCTAssertEqual(decision.deny.value, "DENY_ONCE")
     let view = ElicitationCard(store: scope.card, loadsState: true)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 26)
+      .frame(width: width)
+      .dynamicTypeSize(size)
     let host = UIHostingController(rootView: view)
     host.overrideUserInterfaceStyle = .light
     let window = try await mountNativeHost(host)
@@ -573,11 +589,11 @@ extension ElicitationCardTests {
     add(attachment)
     // The on-demand workflow publishes the test log even for a successful run.
     let bytes = Array(png.base64EncodedString().utf8)
-    print("GMAIL-PREVIEW-SIZE \(png.count) \(bytes.count)")
+    print("GMAIL-\(name)-SIZE \(png.count) \(bytes.count)")
     for offset in stride(from: 0, to: bytes.count, by: 720) {
       let end = min(offset + 720, bytes.count)
       let chunk = try XCTUnwrap(String(bytes: bytes[offset..<end], encoding: .utf8))
-      print("GMAIL-PREVIEW-PNG \(offset) \(chunk)")
+      print("GMAIL-\(name)-PNG \(offset) \(chunk)")
     }
     XCTAssertTrue(scope.server.state.withLock { $0.answers.isEmpty })
   }
