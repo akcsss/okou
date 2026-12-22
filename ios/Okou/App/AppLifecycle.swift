@@ -126,6 +126,11 @@ final class AppLifecycle {
     let identity = notificationIdentity
     let task = Task {
       guard !closed, notificationIdentity == identity, !Task.isCancelled else { return }
+      #if STAGING
+        if notifications.pendingDestination != nil {
+          PushClock.current.mark(authentication.isLoading ? "waiting" : "authready")
+        }
+      #endif
       notifications.preparePending(authentication: authentication)
       if !authentication.isLoading {
         // A cached workspace can finish startup before the account is verified.
@@ -253,6 +258,10 @@ final class WorkspaceLifecycle {
       if let startupTask { lifecycleTasks.track(startupTask) }
     }
     await startupTask?.value
+    #if STAGING
+      PushClock.current.mark("startupdone")
+      if authentication.isLoading { PushClock.current.mark("early") }
+    #endif
     if !Task.isCancelled { await openPendingNotification()?.value }
   }
 
@@ -267,11 +276,17 @@ final class WorkspaceLifecycle {
     let task = Task {
       defer { if navigation?.id == id { navigation = nil } }
       guard !Task.isCancelled, notifications.pendingDestination == destination else { return }
+      #if STAGING
+        PushClock.current.attempt(loading: authentication.isLoading)
+      #endif
       let opened = await notifications.openPending(authentication: authentication, store: store)
       guard opened, !closed, !Task.isCancelled, authentication.presentationScopeID == data.scopeID
       else { return }
       // Consuming the tap changes the view's task identity. Finish on the workspace task.
       store.sidebarInteraction.setOpen(false)
+      #if STAGING
+        PushClock.current.mark("sidebar")
+      #endif
     }
     lifecycleTasks.track(task)
     navigation = Navigation(id: id, destination: destination, task: task)

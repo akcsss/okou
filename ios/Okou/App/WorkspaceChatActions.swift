@@ -179,9 +179,18 @@ final class WorkspaceChatActions {
         id = threadID
         runID = nil
       }
+      #if STAGING
+        PushClock.current.mark("route")
+      #endif
       await workspace.list.restoreCached()
+      #if STAGING
+        PushClock.current.mark("list")
+      #endif
       guard ownsRequest() else { return false }
       if !workspace.list.threads.contains(where: { $0.id == id }) {
+        #if STAGING
+          PushClock.current.mark("miss")
+        #endif
         let refreshed = await workspace.list.refresh(waitForCurrent: true)
         guard ownsRequest(), refreshed, workspace.list.error == nil else { return false }
       }
@@ -192,17 +201,29 @@ final class WorkspaceChatActions {
         presentation.chatLinkError = "This chat is no longer available in this workspace."
         return false
       }
+      #if STAGING
+        PushClock.current.mark("select")
+      #endif
       didSelect(conversation.thread)
       await conversation.restoreCached()
+      #if STAGING
+        PushClock.current.mark("history")
+      #endif
       guard ownsRequest() else { return false }
       if let runID {
         if !conversation.revealRun(runID) {
+          #if STAGING
+            PushClock.current.mark("fetch")
+          #endif
           await conversation.refresh(waitForCurrent: true)
           guard ownsRequest() else { return false }
           _ = conversation.revealRun(runID)
         }
       }
       guard ownsRequest() else { return false }
+      #if STAGING
+        PushClock.current.mark("opened")
+      #endif
       return true
     } catch is CancellationError {
       return false

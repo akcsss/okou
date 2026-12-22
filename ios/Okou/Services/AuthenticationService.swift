@@ -298,6 +298,11 @@ final class AuthenticationService {
       try Task.checkCancellation()
       guard generation == clientRefreshGeneration else { return .failure(CancellationError()) }
       try await clerk.refreshClient()
+      #if STAGING
+        if PushCase.current.kind == "cold", PushCase.current.fresh == "late" {
+          try await Task.sleep(for: .milliseconds(900))
+        }
+      #endif
       try Task.checkCancellation()
       guard generation == clientRefreshGeneration else { return .failure(CancellationError()) }
       if isAuthenticated, let identity = workspaceIdentity, identity.workspaceID != nil {
