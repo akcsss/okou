@@ -99,12 +99,11 @@ internal suspend fun TestScope.withConnectorModelEnv(
                     connectors =
                         ConnectorCardStores(
                             service,
-                            composer,
+                            ChatActionContinuation(composer, history),
                             overlay,
                             {},
                             onError,
                             scope = scope,
-                            history = history,
                             clock = clock,
                             monotonicClock = monotonicClock,
                             permissionInvalidations = permissionInvalidations,
@@ -639,7 +638,10 @@ class ConnectorConversationModelTest {
             assertEquals(FollowupState.Sent, env.auth.currentEntry(id)?.followup)
 
             history.record(queued, revokedInput(id))
-            assertEquals(FollowupState.Revoked, env.auth.observeEntry(id).first()?.followup)
+            assertEquals(
+                FollowupState.Revoked,
+                env.auth.observeEntry(id, request).first()?.followup,
+            )
             env.auth.deactivate(id)
             env.auth.activate(id, request)
             runCurrent()
