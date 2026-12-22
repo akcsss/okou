@@ -64,8 +64,14 @@
         return """
           {"id":"\(StartupFixture.target)","computerUseHostId":null,"cloudBrowserEnabled":false}
           """
-      case "/api/chat-threads/\(StartupFixture.target)/composer-draft":
-        return #"{"draft":null}"#
+      case "/api/chat-drafts/composer", "/api/chat-threads/\(StartupFixture.target)/composer-draft":
+        return #"{"draftUserMessage":null,"draftAttachments":null}"#
+      case "/api/chat-threads/\(StartupFixture.target)/mark-read":
+        return #"{"lastReadAt":"2026-12-20T13:01:00.000Z"}"#
+      case "/api/chat-threads/\(StartupFixture.target)/usage":
+        return #"{"runs":[]}"#
+      case "/api/chat-threads/\(StartupFixture.target)":
+        return #"{}"#
       default: return nil
       }
     }
