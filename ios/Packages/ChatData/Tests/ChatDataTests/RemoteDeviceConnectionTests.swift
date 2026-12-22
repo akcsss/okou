@@ -56,9 +56,9 @@ import Testing
     URLQueryItem(name: "callbackPrompt", value: "Continue"),
     URLQueryItem(name: "items", value: items)
   ]
+  let batchURL = try #require(batch.string)
   let batchAction = try #require(
-    ChatRemoteDeviceApprovalAction.parse(
-      try #require(batch.string), webURL: fixture.baseURL, threadID: thread))
+    ChatRemoteDeviceApprovalAction.parse(batchURL, webURL: fixture.baseURL, threadID: thread))
   #expect(batchAction.batch?.items.first?.grants(on: phone) == nil)
   #expect(batchAction.choices(in: [phone]).isEmpty)
 
