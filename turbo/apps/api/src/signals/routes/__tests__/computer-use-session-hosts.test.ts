@@ -1892,6 +1892,7 @@ describe("Native Computer Use session authentication", () => {
       const { owner, oauthHeaders } = standaloneOwner();
       const chat = await publicChatActor(context, {
         actor: owner,
+        tier: "team",
         skipPersonalModel: true,
       });
       const first = await registerShareableNode(oauthHeaders);
@@ -1919,7 +1920,7 @@ describe("Native Computer Use session authentication", () => {
       const {
         body: { chatThreadId },
       } = await accept(client.listForRun({ headers, query: {} }), [200]);
-      context.mocks.ably.presenceGet.mockResolvedValue({
+      const presence = {
         items: [
           {
             clientId: owner.userId,
@@ -1927,7 +1928,8 @@ describe("Native Computer Use session authentication", () => {
             data: { ablyLatencyMs: 37 },
           },
         ],
-      });
+      };
+      context.mocks.ably.presenceGet.mockResolvedValue(presence);
       const request = {
         actionId: randomUUID(),
         threadId: chatThreadId,
@@ -1982,6 +1984,23 @@ describe("Native Computer Use session authentication", () => {
         }),
         [409],
       );
+      const org = setupApp({ context, routes: orgReadRoutes })(orgContract);
+      const setLimit = (limit: ComputerAccessDuration) => {
+        return org.setComputerAccessLimit({
+          headers: sessionHeaders,
+          body: { limit },
+        });
+      };
+      context.mocks.ably.presenceGet.mockImplementationOnce(async () => {
+        await accept(setLimit("1h"), [204]);
+        return presence;
+      });
+      await accept(approve(), [409]);
+      await expect(read()).resolves.toMatchObject([
+        { accessAllowed: false },
+        { accessAllowed: false },
+      ]);
+      await accept(setLimit("24h"), [204]);
       await accept(approve(), [204]);
       const devices = await read();
       const deadline = devices.find((d) => {
