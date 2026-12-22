@@ -162,11 +162,15 @@ class AuthenticatedWebActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        (application as? OkouApplication)?.updates?.windowStarted()
+        val app = application as? OkouApplication
+        app?.updates?.windowStarted()
+        app?.hostVisibility?.windowStarted()
     }
 
     override fun onStop() {
-        (application as? OkouApplication)?.updates?.windowStopped()
+        val app = application as? OkouApplication
+        app?.updates?.windowStopped()
+        app?.hostVisibility?.windowStopped(isChangingConfigurations)
         super.onStop()
     }
 
