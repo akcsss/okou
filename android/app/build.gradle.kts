@@ -495,7 +495,9 @@ androidComponents.onVariants { variant ->
     val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
     val jniLibs = checkNotNull(variant.sources.jniLibs)
     val architectures =
-        if (variant.debuggable) releaseAbis + listOf("x86_64", "x86") else releaseAbis
+        // The on-demand capture uses a Pixel 2 x86_64 emulator only.
+        if (variant.debuggable && captureScenarioDir != null) listOf("x86_64")
+        else if (variant.debuggable) releaseAbis + listOf("x86_64", "x86") else releaseAbis
     val prepared = providers.gradleProperty("okouNodeJniDir").orNull
     if (prepared != null) {
         // The Android PR workflow builds once per ABI for all device shards.
