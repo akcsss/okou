@@ -592,7 +592,7 @@ internal class ConversationFeedbackOverlayTest : ConversationRouteTestFixture() 
             ) {
                 Column(Modifier.fillMaxSize()) {
                     @Composable
-                    fun modelButton(label: String, modelId: String?) =
+                    fun ModelButton(label: String, modelId: String?) =
                         Button({
                             model.saveConversationModel(
                                 CHAT_PERSONAL,
@@ -604,8 +604,8 @@ internal class ConversationFeedbackOverlayTest : ConversationRouteTestFixture() 
                         }) {
                             Text(label)
                         }
-                    modelButton("Choose model", "next-model")
-                    modelButton("Use Auto", null)
+                    ModelButton("Choose model", "next-model")
+                    ModelButton("Use Auto", null)
                     ConversationRoute(
                         model.history,
                         CHAT_PERSONAL,
