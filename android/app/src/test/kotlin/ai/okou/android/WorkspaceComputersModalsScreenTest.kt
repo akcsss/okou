@@ -13,11 +13,6 @@ import ai.okou.android.chat.ChatListModel
 import ai.okou.android.chat.ChatRowAction
 import ai.okou.android.chat.HistoryCursor
 import ai.okou.android.chat.HistoryPage
-import ai.okou.android.chat.RemoteDeviceAccessTarget
-import ai.okou.android.chat.RemoteDevicePolicyAction
-import ai.okou.android.chat.RemoteDevicePolicyService
-import ai.okou.android.chat.RemoteDeviceResourcePolicy
-import ai.okou.android.chat.RemoteDeviceServicePolicy
 import ai.okou.android.chat.WorkspaceSearchType
 import ai.okou.android.chat.assertTextColor
 import ai.okou.android.entry.AppEntryAction
@@ -27,18 +22,9 @@ import ai.okou.android.entry.WorkspaceAppEntry
 import ai.okou.android.remotedevices.ActiveCloudChat
 import ai.okou.android.remotedevices.CloudComputersUsage
 import ai.okou.android.remotedevices.ComputersCatalogBody
-import ai.okou.android.remotedevices.RemoteDeviceConnectionInfo
-import ai.okou.android.remotedevices.RemoteDeviceDirectoryModel
-import ai.okou.android.remotedevices.RemoteDeviceDirectoryService
 import ai.okou.android.remotedevices.RemoteDeviceDirectoryUiState
 import ai.okou.android.remotedevices.RemoteDeviceHostLiveState
-import ai.okou.android.remotedevices.RemoteDeviceHostPresence
 import ai.okou.android.remotedevices.RemoteDeviceItem
-import ai.okou.android.remotedevices.RemoteDevicePolicyChoice
-import ai.okou.android.remotedevices.RemoteDeviceReleasesInfo
-import ai.okou.android.remotedevices.RemoteDeviceSharingAudience
-import ai.okou.android.remotedevices.RemoteDeviceSoftwareInfo
-import ai.okou.android.remotedevices.RemoteDeviceSoftwareProduct
 import ai.okou.android.remotedevices.WorkspaceMemberSummary
 import ai.okou.android.remotedevices.activeCloudChatRowKey
 import ai.okou.android.remotedevices.computerRowKey
@@ -94,66 +80,8 @@ class WorkspaceComputersModalsScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @get:Rule val temporary = TemporaryFolder()
 
-    private class FakeDirectoryService(
-        private val devices: List<RemoteDeviceItem> = listOf(ownedDevice()),
-        private val presence: RemoteDeviceHostLiveState = RemoteDeviceHostLiveState.Online,
-        private val listHandler: (suspend () -> List<RemoteDeviceItem>)? = null,
-        private val orgMembersHandler: (suspend () -> List<WorkspaceMemberSummary>)? = null,
-        private val setSharingHandler: (suspend (String, RemoteDeviceSharingAudience) -> Unit)? =
-            null,
-        private val renameHandler: (suspend (String, String) -> String)? = null,
-        private val deleteHandler: (suspend (String) -> Unit)? = null,
-    ) : RemoteDeviceDirectoryService {
-        override suspend fun listDevices(): List<RemoteDeviceItem> =
-            listHandler?.invoke() ?: devices
-
-        override suspend fun releases(): RemoteDeviceReleasesInfo =
-            RemoteDeviceReleasesInfo(desktop = "2.0.0")
-
-        override suspend fun hostPresence(hostId: String): RemoteDeviceHostPresence =
-            RemoteDeviceHostPresence(presence, "2026-12-18T12:00:00Z")
-
-        override suspend fun orgMembers(): List<WorkspaceMemberSummary> =
-            orgMembersHandler?.invoke()
-                ?: listOf(
-                    WorkspaceMemberSummary("user-2", "alice@okou.ai", "Alice", null, "", false),
-                )
-
-        override suspend fun cloudComputersUsage(): CloudComputersUsage =
-            CloudComputersUsage(limit = 4, active = 1, available = 3)
-
-        override suspend fun setServiceAccess(
-            deviceId: String,
-            target: RemoteDeviceAccessTarget,
-            choice: RemoteDevicePolicyChoice,
-        ) = Unit
-
-        override suspend fun setSharing(
-            deviceId: String,
-            audience: RemoteDeviceSharingAudience,
-        ) {
-            setSharingHandler?.invoke(deviceId, audience)
-        }
-
-        override suspend fun renameDevice(deviceId: String, displayName: String): String =
-            renameHandler?.invoke(deviceId, displayName) ?: displayName
-
-        override suspend fun deleteDevice(deviceId: String) {
-            deleteHandler?.invoke(deviceId)
-        }
-
-        override suspend fun updateDevice(deviceId: String, currentVersion: String) = Unit
-    }
-
-    private fun buildModel(service: RemoteDeviceDirectoryService) =
-        RemoteDeviceDirectoryModel(
-            service = service,
-            authorized = { true },
-            onSessionFailure = {},
-        )
-
     private fun openSetup(
-        service: FakeDirectoryService,
+        service: StubDirectoryService,
         action: String,
         largeText: Boolean = false,
     ) {
@@ -180,7 +108,7 @@ class WorkspaceComputersModalsScreenTest {
     @Test
     fun recreatingTheActivityKeepsTheLinuxSelectionAndTheOriginalConnectionBaseline() {
         var devices = emptyList<RemoteDeviceItem>()
-        val model = buildModel(FakeDirectoryService(listHandler = { devices }))
+        val model = buildModel(StubDirectoryService(listHandler = { devices }))
         fun attach() =
             compose.activityRule.scenario.onActivity { activity ->
                 activity.setContent {
@@ -211,7 +139,7 @@ class WorkspaceComputersModalsScreenTest {
     fun offlineComputerCanSeedAChatButCannotStartLiveMonitoring() {
         val device = ownedDevice().copy(supportsResources = true, supportsTunnelV3 = true)
         val model =
-            buildModel(FakeDirectoryService(listOf(device), RemoteDeviceHostLiveState.Offline))
+            buildModel(StubDirectoryService(listOf(device), RemoteDeviceHostLiveState.Offline))
         var selected: Pair<String, String>? = null
         compose.setContent {
             OkouTheme(false) {
@@ -239,7 +167,7 @@ class WorkspaceComputersModalsScreenTest {
     fun firstRegistrationFillingTheLimitOpensOfflineMacHelpAndReturnsToItsRow() {
         var devices = emptyList<RemoteDeviceItem>()
         openSetup(
-            FakeDirectoryService(
+            StubDirectoryService(
                 listHandler = { devices },
                 presence = RemoteDeviceHostLiveState.Offline,
             ),
@@ -269,7 +197,7 @@ class WorkspaceComputersModalsScreenTest {
         val shared = ownedDevice().copy(sharedWithMe = true)
         var failed = false
         openSetup(
-            FakeDirectoryService(
+            StubDirectoryService(
                 listHandler = {
                     if (failed) throw ApiFailure.Http(400, null, "Failed", null)
                     listOf(shared)
@@ -306,7 +234,7 @@ class WorkspaceComputersModalsScreenTest {
     @Config(qualifiers = "en-rUS-w1000dp-h800dp")
     fun fullWorkspaceExplainsTheLimitAndRestoresKeyboardFocusToConnect() =
         compose.withKeyboardInput {
-            openSetup(FakeDirectoryService(), "Connect")
+            openSetup(StubDirectoryService(), "Connect")
             compose
                 .onNodeWithText("You’ve reached the computer limit", substring = true)
                 .assertIsDisplayed()
@@ -323,7 +251,7 @@ class WorkspaceComputersModalsScreenTest {
             var attempts = 0
             val model =
                 buildModel(
-                    FakeDirectoryService(
+                    StubDirectoryService(
                         renameHandler = { _, name ->
                             attempts++
                             if (failFirst) {
@@ -387,7 +315,7 @@ class WorkspaceComputersModalsScreenTest {
             var failSave = true
             val model =
                 buildModel(
-                    FakeDirectoryService(
+                    StubDirectoryService(
                         orgMembersHandler = { membersGate.await() },
                         setSharingHandler = { _, _ ->
                             if (failSave) {
@@ -455,7 +383,7 @@ class WorkspaceComputersModalsScreenTest {
         compose.withKeyboardInput {
             val model =
                 buildModel(
-                    FakeDirectoryService(
+                    StubDirectoryService(
                         deleteHandler = {
                             throw ApiFailure.Http(409, "REVOCATION_PENDING", "pending", null)
                         },
@@ -500,7 +428,7 @@ class WorkspaceComputersModalsScreenTest {
     fun unavailableDirectoryShowsPunctuatedNotice() {
         val model =
             buildModel(
-                FakeDirectoryService(
+                StubDirectoryService(
                     listHandler = { throw ApiFailure.Http(403, "FORBIDDEN", "denied", null) },
                 ),
             )
@@ -596,177 +524,14 @@ class WorkspaceComputersModalsScreenTest {
             compose.onNodeWithTag(activeCloudChatRowKey("chat-2")).assertIsFocused()
         }
 
-    @Test
-    fun activeCloudChatOpenAndBackRestoresFocusViaOkouAppAndUnrelatedEntryClearsReturnKey() =
+    private fun withComputersApp(
+        sessionId: String,
+        orgId: String,
+        block: (ChatListModel, (WorkspaceAppEntry?) -> Unit) -> Unit,
+    ) =
         compose.withKeyboardInput {
             val app = compose.activity.application as TestOkouApplication
-            val identity =
-                WorkspaceIdentity(
-                    "https://api.okou.ai",
-                    "user-1",
-                    "session-computers-modals",
-                    "org-computers-modals",
-                )
-            val json = Json { ignoreUnknownKeys = true }
-            val chatService =
-                object : TestChatService() {
-                    override suspend fun chatEvents(since: Long?): ChatEvents =
-                        if (since == null) {
-                            json.decodeFromString(
-                                """{"events":[${chatEventWire()},${chatEventWire(id = "77777777-7777-4777-8777-777777777777", seq = 23, thread = CHAT_IN_PROJECT, title = "Project chat")}],"hasMore":false}""",
-                            )
-                        } else {
-                            ChatEvents(emptyList(), false)
-                        }
-
-                    override suspend fun indicators() =
-                        Indicators(
-                            threads = mapOf(CHAT_PERSONAL to IndicatorsThreadsValue.ACTIVE),
-                            unreadAt = emptyMap(),
-                        )
-
-                    override suspend fun historySnapshot(threadId: String) =
-                        throw ApiFailure.Http(
-                            404,
-                            "CHAT_EVENT_SNAPSHOT_NOT_FOUND",
-                            "Not archived",
-                            null,
-                        )
-
-                    override suspend fun historyRows(
-                        threadId: String,
-                        cursor: HistoryCursor,
-                    ) = HistoryPage(emptyList(), HistoryCursor(null, 0L), false)
-
-                    override suspend fun threadDetail(threadId: String) =
-                        ThreadDetail(lastReadAt = null)
-
-                    override suspend fun markRead(
-                        threadId: String,
-                        throughEventId: String?,
-                    ) = ReadState(lastReadAt = CHAT_DATE)
-                }
-            val cache = ChatCacheStore(app, temporary.newFolder(), Dispatchers.Unconfined)
-            val owners = ViewModelStore()
-            try {
-                val (chats, composer) =
-                    compose.runOnUiThread {
-                        val provider =
-                            ViewModelProvider(
-                                owners,
-                                viewModelFactory {
-                                    initializer {
-                                        ChatListModel(
-                                            chatService,
-                                            cache,
-                                            identity,
-                                            { true },
-                                            { throw it },
-                                            dispatcher = Dispatchers.Unconfined,
-                                        )
-                                    }
-                                    initializer {
-                                        ChatComposerModel(
-                                            TestChatComposerService(),
-                                            app.composerJournal,
-                                            identity,
-                                            { true },
-                                            {},
-                                            {},
-                                        )
-                                    }
-                                },
-                            )
-                        val list =
-                            provider[ChatListModel::class.java].apply {
-                                activityForegroundChanged(true)
-                            }
-                        list to provider[ChatComposerModel::class.java]
-                    }
-                val computers = buildModel(FakeDirectoryService())
-                val pendingAppEntry = mutableStateOf<WorkspaceAppEntry?>(null)
-                compose.setContent {
-                    OkouTheme(false) {
-                        OkouApp(
-                            models =
-                                OkouAppModels(
-                                    chats = chats,
-                                    composer = composer,
-                                    computers = computers,
-                                ),
-                            host = OkouAppHost(settingsContent = { _, _, _, _, _, _ -> }),
-                            config =
-                                OkouAppConfig(
-                                    workspaceReady = true,
-                                    actionOrgId = identity.workspaceId,
-                                    actionUserId = identity.userId,
-                                    pendingAppEntry = pendingAppEntry.value,
-                                ),
-                        )
-                    }
-                }
-                compose.waitUntil(timeoutMillis = 5_000) {
-                    chats.uiState.value.threads.isNotEmpty() &&
-                        chats.uiState.value.indicators != null
-                }
-                compose.waitForIdle()
-
-                // Open Search -> Computers -> active cloud chat -> Back restores focus to row.
-                compose.onNodeWithTag("workspace_search_entry").performClick()
-                compose.waitForIdle()
-                compose.onNodeWithTag("search_directory_Computers").performClick()
-                compose.waitUntil(timeoutMillis = 5_000) {
-                    compose
-                        .onAllNodesWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
-                        .fetchSemanticsNodes()
-                        .isNotEmpty()
-                }
-                compose.onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL)).performClick()
-                compose.waitForIdle()
-                compose.onNodeWithContentDescription("Back").performClick()
-                compose.waitForIdle()
-                compose
-                    .onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
-                    .assertIsDisplayed()
-                    .assertIsFocused()
-
-                // Opening the active cloud chat then navigating to an unrelated new chat
-                // clears the Computers return chat key instead of replaying stale focus later.
-                compose.onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL)).performClick()
-                compose.waitForIdle()
-                val inbox = AppEntryInbox()
-                val request = AppEntryRequest(action = AppEntryAction.NewChat)
-                inbox.submit(request)
-                compose.runOnIdle { pendingAppEntry.value = WorkspaceAppEntry(request, inbox) }
-                compose.waitForIdle()
-                compose.runOnIdle { pendingAppEntry.value = null }
-                compose.onNodeWithContentDescription("Back").performClick()
-                compose.waitForIdle()
-                compose.onNodeWithTag("workspace_search_entry").assertIsDisplayed().performClick()
-                compose.waitForIdle()
-                compose.onNodeWithTag("search_directory_Computers").performClick()
-                compose.waitForIdle()
-                compose
-                    .onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
-                    .assertIsDisplayed()
-                    .assertIsNotFocused()
-            } finally {
-                compose.runOnUiThread { owners.clear() }
-            }
-        }
-
-    @Test
-    @Config(qualifiers = "en-rUS-w900dp-h900dp")
-    fun wideOpenComputersSearchDoesNotStealFocusWhenUnrelatedChatIsDeleted() =
-        compose.withKeyboardInput {
-            val app = compose.activity.application as TestOkouApplication
-            val identity =
-                WorkspaceIdentity(
-                    "https://api.okou.ai",
-                    "user-1",
-                    "session-computers-wide",
-                    "org-computers-wide",
-                )
+            val identity = WorkspaceIdentity("https://api.okou.ai", "user-1", sessionId, orgId)
             val json = Json { ignoreUnknownKeys = true }
             var deletedEventId: String? = null
             val chatService =
@@ -852,7 +617,8 @@ class WorkspaceComputersModalsScreenTest {
                             }
                         list to provider[ChatComposerModel::class.java]
                     }
-                val computers = buildModel(FakeDirectoryService())
+                val computers = buildModel(StubDirectoryService())
+                val pendingAppEntry = mutableStateOf<WorkspaceAppEntry?>(null)
                 compose.setContent {
                     OkouTheme(false) {
                         OkouApp(
@@ -868,6 +634,7 @@ class WorkspaceComputersModalsScreenTest {
                                     workspaceReady = true,
                                     actionOrgId = identity.workspaceId,
                                     actionUserId = identity.userId,
+                                    pendingAppEntry = pendingAppEntry.value,
                                 ),
                         )
                     }
@@ -877,74 +644,86 @@ class WorkspaceComputersModalsScreenTest {
                         chats.uiState.value.indicators != null
                 }
                 compose.waitForIdle()
-
-                // Open an unrelated regular chat on the right pane, then open Search -> Computers
-                // on the left pane.
-                compose.onNodeWithText("Project chat").performClick()
-                compose.waitForIdle()
-                compose.onNodeWithTag("workspace_search_entry").performClick()
-                compose.waitForIdle()
-                compose.onNodeWithTag("search_directory_Computers").performClick()
-                compose.waitUntil(timeoutMillis = 5_000) {
-                    compose
-                        .onAllNodesWithTag(computerRowKey("dev-owned"))
-                        .fetchSemanticsNodes()
-                        .isNotEmpty()
-                }
-                compose.waitForIdle()
-
-                // Deleting the unrelated right-pane chat triggers returnToList() while Search is
-                // already Open on Computers; it must not hijack focus onto Computers rows.
-                compose.runOnIdle { chats.performRowAction(CHAT_IN_PROJECT, ChatRowAction.Delete) }
-                compose.waitUntil(timeoutMillis = 5_000) {
-                    chats.uiState.value.threads.none { it.id == CHAT_IN_PROJECT }
-                }
-                compose.waitForIdle()
-                compose
-                    .onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
-                    .assertIsDisplayed()
-                    .assertIsNotFocused()
-                compose.onNodeWithTag(computerRowKey("dev-owned")).assertIsNotFocused()
+                block(chats) { entry -> compose.runOnIdle { pendingAppEntry.value = entry } }
             } finally {
                 compose.runOnUiThread { owners.clear() }
             }
         }
 
-    companion object {
-        private fun ownedDevice() =
-            RemoteDeviceItem(
-                id = "dev-owned",
-                displayName = "Mac Studio",
-                accessAllowed = true,
-                connections =
-                    listOf(
-                        RemoteDeviceConnectionInfo(
-                            "host-1",
-                            "Mac Studio Desktop",
-                            "2026-12-18T11:30:00Z",
-                        ),
-                    ),
-                accessDurations = listOf("1h", "24h", "always"),
-                sharing = RemoteDeviceSharingAudience.Private,
-                sharedWithMe = false,
-                services =
-                    listOf(
-                        RemoteDeviceServicePolicy(
-                            RemoteDevicePolicyService.EXEC,
-                            RemoteDevicePolicyAction.ASK,
-                        ),
-                        RemoteDeviceServicePolicy(
-                            RemoteDevicePolicyService.FORWARD,
-                            RemoteDevicePolicyAction.ALLOW,
-                        ),
-                    ),
-                resourcePolicy = RemoteDeviceResourcePolicy(RemoteDevicePolicyAction.ASK),
-                software =
-                    RemoteDeviceSoftwareInfo(
-                        product = RemoteDeviceSoftwareProduct.DESKTOP,
-                        version = "1.5.0",
-                        supportsRemoteUpdate = true,
-                    ),
-            )
-    }
+    @Test
+    fun activeCloudChatOpenAndBackRestoresFocusViaOkouAppAndUnrelatedEntryClearsReturnKey() =
+        withComputersApp("session-computers-modals", "org-computers-modals") { _, setPendingEntry ->
+            // Open Search -> Computers -> active cloud chat -> Back restores focus to row.
+            compose.onNodeWithTag("workspace_search_entry").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("search_directory_Computers").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose
+                    .onAllNodesWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose.onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL)).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.waitForIdle()
+            compose
+                .onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
+                .assertIsDisplayed()
+                .assertIsFocused()
+
+            // Opening the active cloud chat then navigating to an unrelated new chat
+            // clears the Computers return chat key instead of replaying stale focus later.
+            compose.onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL)).performClick()
+            compose.waitForIdle()
+            val inbox = AppEntryInbox()
+            val request = AppEntryRequest(action = AppEntryAction.NewChat)
+            inbox.submit(request)
+            setPendingEntry(WorkspaceAppEntry(request, inbox))
+            compose.waitForIdle()
+            setPendingEntry(null)
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("workspace_search_entry").assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("search_directory_Computers").performClick()
+            compose.waitForIdle()
+            compose
+                .onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
+                .assertIsDisplayed()
+                .assertIsNotFocused()
+        }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w900dp-h900dp")
+    fun wideOpenComputersSearchDoesNotStealFocusWhenUnrelatedChatIsDeleted() =
+        withComputersApp("session-computers-wide", "org-computers-wide") { chats, _ ->
+            // Open an unrelated regular chat on the right pane, then open Search -> Computers
+            // on the left pane.
+            compose.onNodeWithText("Project chat").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("workspace_search_entry").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("search_directory_Computers").performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose
+                    .onAllNodesWithTag(computerRowKey("dev-owned"))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose.waitForIdle()
+
+            // Deleting the unrelated right-pane chat triggers returnToList() while Search is
+            // already Open on Computers; it must not hijack focus onto Computers rows.
+            compose.runOnIdle { chats.performRowAction(CHAT_IN_PROJECT, ChatRowAction.Delete) }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                chats.uiState.value.threads.none { it.id == CHAT_IN_PROJECT }
+            }
+            compose.waitForIdle()
+            compose
+                .onNodeWithTag(activeCloudChatRowKey(CHAT_PERSONAL))
+                .assertIsDisplayed()
+                .assertIsNotFocused()
+            compose.onNodeWithTag(computerRowKey("dev-owned")).assertIsNotFocused()
+        }
 }
