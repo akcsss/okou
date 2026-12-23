@@ -744,7 +744,7 @@ internal class ModelAccountResetUiTest : ComposeRuleFixture {
             CompositionLocalProvider(LocalContext provides browser.launcher()) {
                 OkouTheme {
                     Box(Modifier.fillMaxSize()) {
-                        DeveloperOptionsPage(snackbar, commitSha = sampleSha)
+                        Column { DeveloperOptionsPage(snackbar, commitSha = sampleSha) }
                         WorkspaceFeedbackHost(snackbar, Modifier.align(Alignment.BottomCenter))
                     }
                 }
@@ -760,12 +760,12 @@ internal class ModelAccountResetUiTest : ComposeRuleFixture {
     @Test
     @Config(qualifiers = "en-rUS-w320dp-h640dp", application = TestOkouApplication::class)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun buildCommitShaWrapsWithoutClippingAt320dpAnd200PercentFontScale() {
+    fun developerOptionsWrapWithoutClippingAt320dpAnd200PercentFontScale() {
         compose.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 2f)) {
                 OkouTheme {
-                    Box(Modifier.width(320.dp)) {
+                    Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
                         DeveloperOptionsPage(
                             remember { SnackbarHostState() },
                             commitSha = sampleSha,
@@ -788,6 +788,12 @@ internal class ModelAccountResetUiTest : ComposeRuleFixture {
                 "overflowW=${shaLayout.didOverflowWidth}, overflowH=${shaLayout.didOverflowHeight})",
             shaLayout.hasVisualOverflow,
         )
+        text("1min").performScrollTo().assertIsDisplayed()
+        assertTrue(text("1min").bounds().bottom <= text("7d").bounds().top)
+        for (label in listOf("1min", "5min", "1h", "24h", "7d")) {
+            text(label).performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            assertFalse(text(label, useUnmergedTree = true).textLayoutResult().hasVisualOverflow)
+        }
     }
 
     private fun accountsState(vararg items: SubItem) =
