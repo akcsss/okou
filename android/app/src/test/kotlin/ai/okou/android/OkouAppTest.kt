@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -914,8 +915,8 @@ internal class OkouAppTest : ActivityComposeFixture() {
         input.performTextReplacement(draft)
         input.performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
         input.performTextInputSelection(selection)
-        // The composer's Body lines (22.1 sp) and its padding fit under the 160 dp cap.
-        input.assertHeightIsEqualTo(149.dp)
+        // Six complete 24dp lines and 6dp of padding on each side fit under the 160dp cap.
+        input.assertHeightIsEqualTo(156.dp)
         waitForSendBeforeResize()
         setWindowSize(400, 479)
         input.assertHeightIsEqualTo(48.dp).assertIsFocused()
@@ -934,10 +935,10 @@ internal class OkouAppTest : ActivityComposeFixture() {
         assertEquals(selection, compactSemantics[SemanticsProperties.TextSelectionRange])
         setWindowSize(400, 480)
         // At the 144dp cap fewer complete lines fit with the same padding.
-        input.assertHeightIsEqualTo(126.dp).assertIsFocused()
+        input.assertHeightIsEqualTo(132.dp).assertIsFocused()
         assertDraftAndSelection()
         setWindowSize(400, 520)
-        input.assertHeightIsEqualTo(149.dp).assertIsFocused()
+        input.assertHeightIsEqualTo(156.dp).assertIsFocused()
         assertDraftAndSelection()
     }
 
@@ -950,8 +951,7 @@ internal class OkouAppTest : ActivityComposeFixture() {
         compose.onNodeWithText("New Message").performClick()
         val input = compose.onNodeWithTag("message_input").assertIsDisplayed()
         input.performTextReplacement("First line\nSecond line")
-        val scaledLineHeight =
-            with(Density(density, fontScale = 2f)) { OkouTypography.bodyLarge.lineHeight.toDp() }
+        val scaledLineHeight = with(Density(density, fontScale = 2f)) { 24.sp.toDp() }
         input.assertHeightIsEqualTo(scaledLineHeight + 16.dp)
         val layout = input.textLayoutResult()
         assertEquals(1, layout.lineCount)
@@ -971,7 +971,7 @@ internal class OkouAppTest : ActivityComposeFixture() {
         val draft = (1..20).joinToString("\n") { "Draft line $it" }
         input.performTextReplacement(draft)
         input.performClick().assertIsFocused()
-        input.assertHeightIsEqualTo(149.dp)
+        input.assertHeightIsEqualTo(156.dp)
         waitForSendBeforeResize()
         // Model the space lost to the IME while the editor stays focused.
         for (height in listOf(300.dp, 270.dp, 240.dp, 210.dp)) {

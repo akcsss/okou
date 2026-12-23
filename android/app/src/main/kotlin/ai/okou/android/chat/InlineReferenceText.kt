@@ -45,6 +45,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +53,13 @@ import java.text.BreakIterator
 
 // Keep the same paragraph metrics before insertion, during send and in the bubble.
 internal val Typography.userMessageBody: TextStyle
-    get() = bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp)
+    get() =
+        bodyLarge.copy(
+            fontSize = 16.sp,
+            lineHeight = 24.sp,
+            lineHeightStyle =
+                LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        )
 
 internal enum class ReferenceKind(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Chat(R.string.inline_reference_chat, UiR.drawable.okou_ic_chat_bubble),
@@ -78,9 +85,12 @@ private val HistoryInlineReference.kind: ReferenceKind
             is HistoryInlineReference.Skill -> ReferenceKind.Skill
         }
 
-// A break belongs before the whole reference. Figure spaces (GL) stay with the type.
+// Allow a break after preceding prose. At the start of a line it can create an empty first line.
+internal const val ReferenceBreak = '\u200b'
+
+// Figure spaces (GL) stay with the type.
 // The direction mark anchors the icon on the LTR side of a mixed-direction boundary.
-private const val ReferenceStart = "\u200b\u2066\u200e"
+private const val ReferenceStart = "\u2066\u200e"
 // A breakable thin space lets following prose wrap with its punctuation.
 private const val ReferenceEnd = "\u2009\u2069"
 private const val Decoration = "reference-decoration"
@@ -294,12 +304,14 @@ internal fun InlineUserText(
     val visual =
         remember(run, marks, forShare, emphasis) {
             buildAnnotatedString {
-                for (part in run) {
+                for ((index, part) in run.withIndex()) {
                     val kind = part.inlineReference?.kind
                     if (kind == null) {
                         appendTyped(part.text)
                         continue
                     }
+                    val decorationStart = length
+                    if (length > 0 && !run[index - 1].text.endsWith('\n')) append(ReferenceBreak)
                     val start = length
                     val name = if (forShare) part.title.orEmpty() else part.referenceLabel()
                     val mark = marks.getValue(kind)
@@ -309,7 +321,7 @@ internal fun InlineUserText(
                     part.referencePath()?.let {
                         addStringAnnotation(ConversationLinkAnnotation, it, start, length)
                     }
-                    addStringAnnotation(Decoration, "", start, start + mark.prefix.length)
+                    addStringAnnotation(Decoration, "", decorationStart, start + mark.prefix.length)
                     var original = 0
                     for (i in mark.prefix.length until display.length) {
                         if (original < name.length && display[i] == name[original]) original++
