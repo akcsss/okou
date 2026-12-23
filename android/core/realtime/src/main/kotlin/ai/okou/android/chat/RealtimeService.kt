@@ -54,6 +54,7 @@ data class ChatChanges(
     val organization: Boolean = false,
     val draftTargets: Set<String> = emptySet(),
     val automationThreads: Set<String> = emptySet(),
+    override val workflowThreads: Set<String> = emptySet(),
 ) : ArtifactCatalogChanges {
     operator fun plus(other: ChatChanges) =
         ChatChanges(
@@ -82,6 +83,7 @@ data class ChatChanges(
             organization || other.organization,
             draftTargets + other.draftTargets,
             automationThreads + other.automationThreads,
+            workflowThreads + other.workflowThreads,
         )
 }
 
@@ -120,6 +122,7 @@ fun chatChanges(topic: String?): ChatChanges? {
         "chatThreadMessageCreated" -> ChatChanges(messageThreads = setOf(id))
         "chatThreadDetailChanged" -> ChatChanges(detailThreads = setOf(id))
         "chatThreadAutomationsChanged" -> ChatChanges(automationThreads = setOf(id))
+        "chatThreadWorkflowsChanged" -> ChatChanges(workflowThreads = setOf(id))
         "chatThreadUsageChanged" -> ChatChanges(usageThreads = setOf(id))
         "chatArtifactCatalogChanged" -> ChatChanges(artifactThreads = setOf(id))
         "mailDraftChanged" -> ChatChanges(mailDraftIds = setOf(id.lowercase()))

@@ -852,8 +852,8 @@ internal fun ChatComposerField(
     val workflowVisitToken =
         compactWorkflow?.token ?: workflowToken.takeUnless { suggestionDismissed }
     val workflowStart = workflowVisitToken?.range?.start
-    LaunchedWhenInteractive(target.key, workflowStart, workflowCatalog) {
-        if (workflowStart != null) workflowCatalog?.refresh()
+    LaunchedWhileInteractive(target.key, workflowStart, workflowCatalog) {
+        if (workflowStart != null) workflowCatalog?.showSuggestions(target.threadId)
     }
     LaunchedEffect(mentionOpen, mentionQuery) {
         mentionPosition?.requestScrollToItem(0)

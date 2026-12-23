@@ -270,6 +270,7 @@ internal fun ChatConnectorOptionsButton(
             ChatOptionsSheetPage.Workflow ->
                 ChatOptionsWorkflowPage(
                     catalog = workflowCatalog,
+                    threadId = target.threadId,
                     selectWorkflow = selectWorkflow,
                     onDismissToEditor = {
                         restoreEntry = null
@@ -352,11 +353,16 @@ internal fun ChatConnectorOptionsButton(
 @Composable
 private fun ChatOptionsWorkflowPage(
     catalog: WorkflowRepository?,
+    threadId: String?,
     selectWorkflow: ((ComposerWorkflow) -> Unit)?,
     onDismissToEditor: () -> Unit,
 ) {
     if (catalog == null || selectWorkflow == null) return
-    ComposerWorkflowPickerContent(catalog, rememberComposerSuggestionPickerState()) { workflow ->
+    ComposerWorkflowPickerContent(
+        catalog,
+        rememberComposerSuggestionPickerState(),
+        threadId = threadId,
+    ) { workflow ->
         selectWorkflow(workflow)
         onDismissToEditor()
     }
