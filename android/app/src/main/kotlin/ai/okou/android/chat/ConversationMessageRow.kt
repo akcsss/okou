@@ -407,7 +407,9 @@ private fun OutgoingMessageBubble(
         if (showsSending) {
             // iOS keeps the sending mark 8dp before the bubble, on its first line.
             val lineHeight =
-                with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }
+                with(LocalDensity.current) {
+                    MaterialTheme.typography.userMessageBody.lineHeight.toDp()
+                }
             SendingIndicator(
                 Modifier.align(Alignment.TopStart)
                     .offset(
@@ -732,6 +734,8 @@ private fun MessageBody(
         when {
             earlierReply -> typography.bodyMedium.copy(color = colors.onSurfaceVariant)
             compact -> typography.bodyMedium
+            message.role == HistoryRole.User && message.trigger == null ->
+                typography.userMessageBody
             else -> typography.bodyLarge
         }
     val multiQuoteSizing =
