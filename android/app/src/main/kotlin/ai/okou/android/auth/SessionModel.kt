@@ -1769,13 +1769,20 @@ class SessionModel(
                     workspaceFeatureSwitches = featureSwitches,
                     realtimeInvalidations =
                         realtime.changes.mapNotNull { changes ->
-                            if (!changes.resync && !changes.billing && !changes.runModels) {
+                            val creditUsage = changes.usageThreads.isNotEmpty()
+                            if (
+                                !changes.resync &&
+                                    !changes.billing &&
+                                    !changes.runModels &&
+                                    !creditUsage
+                            ) {
                                 null
                             } else {
                                 WorkspaceSettingsRealtimeInvalidation(
                                     billing = changes.billing,
                                     runModels = changes.runModels,
                                     resync = changes.resync,
+                                    creditUsage = creditUsage,
                                 )
                             }
                         },
@@ -1893,7 +1900,7 @@ class SessionModel(
         organizationObserver = viewModelScope.launch {
             val collector = launch {
                 chatChanges.collect { changes ->
-                    if (changes.organization || changes.billing) {
+                    if (changes.organization || changes.billing || changes.resync) {
                         requests.trySend(Unit)
                     }
                 }
@@ -1904,8 +1911,8 @@ class SessionModel(
                     try {
                         val updated =
                             readWithBoundedRetry({ current(ticket, snapshot) }) {
-                                owner.organization()
-                            }
+                                if (foreground.value) owner.organization() else null
+                            } ?: continue
                         if (!current(ticket, snapshot)) break
                         val state = mutable.value
                         val ready = state.ready ?: continue
