@@ -1509,8 +1509,7 @@ private fun WorkspaceConversationBottomBar(
                     isCurrentDestination = {
                         currentMain &&
                             state.target == frame.target &&
-                            session.detailPaneVisible &&
-                            session.activeShare == null &&
+                            state.conversationInputVisible &&
                             composer.replyFork == null
                     },
                     beforeSend = {
