@@ -1427,9 +1427,10 @@ failure or an HTTP 408, 429 or 5xx response. It retries only while the draft
 saved to disk is still current. A valid `Retry-After` overrides the default
 three-second delay before each retry. A new edit stops further retries of
 the old version without canceling a PATCH already in flight.
-Foreground/manual opening refreshes a clean editor; automatic live draft events
-remain later work. Sending and clearing a saved draft are separate operations;
-uncertain submissions retain their original identities in memory.
+Foreground and manual opens refresh a clean editor. The workspace also routes
+live draft changes to the composer by target. A late read preserves newer local
+edits. Sending and clearing a saved draft are separate operations. Uncertain
+submissions retain their original identities in memory.
 
 Chat options shows the same connector account access policies as the connector
 directory. Each policy applies to the signed-in member across all chats and
