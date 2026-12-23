@@ -835,7 +835,7 @@ internal fun TestChatListScreen(
     }
     ChatListScreen(
         state = state,
-        draftIds = rememberChatDraftIds(state.threads, null, selectedChatId),
+        draftIds = rememberChatDraftIds(state.threads, null, state.draftListReadOrder),
         open = open,
         provisionalChats = provisionalChats,
         openProvisional = openProvisional,

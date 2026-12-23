@@ -1359,8 +1359,7 @@ internal class ChatSentDraftMarkerTest : ChatComposerModelTestFixture() {
     private fun ChatComposerModel.markers(
         confirmed: Set<String> = marked,
         readOrder: Long = 0,
-        selectedChatId: String? = null,
-    ) = draftThreadIdsFromFlags(confirmed, uiState.value.listDraftFlags(selectedChatId), readOrder)
+    ) = draftThreadIdsFromFlags(confirmed, uiState.value.listDraftFlags(), readOrder)
 
     @Test
     fun backToListNeverShowsTheSentDraftWhileDeliveryResetAndListCatchUp() =
@@ -1428,14 +1427,11 @@ internal class ChatSentDraftMarkerTest : ChatComposerModelTestFixture() {
         val rejected = checkNotNull(model.entry().receipt)
         assertEquals(Disposition.Rejected, rejected.disposition)
         assertEquals(marked, model.markers())
-        assertEquals(marked, model.markers(selectedChatId = CHAT_PERSONAL))
         // A draft from another device can load before the chat list has its marker.
         val other = setOf(CHAT_IN_PROJECT)
         assertEquals(marked, model.markers(other, beforeRead))
-        assertEquals(marked, model.markers(other, beforeRead, CHAT_PERSONAL))
         model.retryRejectedSend(CHAT_PERSONAL, rejected.eventId)
         assertEquals(other, model.markers())
-        assertEquals(other, model.markers(selectedChatId = CHAT_PERSONAL))
         advanceUntilIdle()
         assertEquals("", service.draftText())
     }
@@ -1455,7 +1451,6 @@ internal class ChatSentDraftMarkerTest : ChatComposerModelTestFixture() {
         assertEquals(Disposition.Rejected, model.entry().receipt?.disposition)
         val other = setOf(CHAT_IN_PROJECT)
         assertEquals(other, model.markers(other, newerList))
-        assertEquals(other, model.markers(other, newerList, CHAT_PERSONAL))
     }
 
     @Test
@@ -1479,12 +1474,10 @@ internal class ChatSentDraftMarkerTest : ChatComposerModelTestFixture() {
             assertEquals("Keep this", service.draftText())
             val other = setOf(CHAT_IN_PROJECT)
             assertEquals(marked, model.markers(other, staleRead))
-            assertEquals(marked, model.markers(other, staleRead, CHAT_PERSONAL))
 
             model.edit(existing, "Follow-up")
             model.edit(existing, "")
             assertEquals(other, model.markers())
-            assertEquals(other, model.markers(selectedChatId = CHAT_PERSONAL))
         }
 }
 

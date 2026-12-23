@@ -5826,7 +5826,7 @@ internal class ChatListRefreshModelTest : ChatListModelTestFixture() {
             fun markers() =
                 draftThreadIdsFromFlags(
                     model.state.threads.confirmedDraftIds(),
-                    composer.listDraftFlags(null),
+                    composer.listDraftFlags(),
                     model.state.draftListReadOrder,
                 )
             val event =
