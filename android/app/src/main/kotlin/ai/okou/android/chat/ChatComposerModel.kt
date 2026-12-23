@@ -48,6 +48,7 @@ internal constructor(
     onMessageAccepted: () -> Unit = {},
     internal val mentionSource: ComposerMentions? = null,
     internal val workflowCatalog: WorkflowRepository? = null,
+    templateImageCategories: suspend () -> Boolean = { false },
 ) : ViewModel() {
     internal val acceptsAttachments = service?.attachmentService != null
     internal val canStageAttachments = service == null || service.attachmentService != null
@@ -77,7 +78,13 @@ internal constructor(
 
     internal val templates =
         service?.templateService?.let {
-            ComposerTemplateCatalog(it, viewModelScope, connection::current, onFailure)
+            ComposerTemplateCatalog(
+                it,
+                viewModelScope,
+                connection::current,
+                onFailure,
+                templateImageCategories,
+            )
         }
 
     private var resumedTarget: ComposerTarget? = null

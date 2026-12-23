@@ -1145,6 +1145,7 @@ class SessionModel(
                             ticket,
                             snapshot,
                         )
+                val featureSwitches = store.workspaceFeatureSwitches(owner, ticket, snapshot)
                 val composer = store.workspaceModel {
                     ChatComposerModel(
                             owner,
@@ -1159,6 +1160,9 @@ class SessionModel(
                             onMessageAccepted = { mutableMessageAccepted.tryEmit(Unit) },
                             mentionSource = chats.composerMentions(),
                             workflowCatalog = entries.workflows?.repository,
+                            templateImageCategories = {
+                                "composerImageCategories" in featureSwitches.read()
+                            },
                         )
                         .also { model ->
                             model.viewModelScope.reconcileWorkspaceProjectChildren(
@@ -1170,7 +1174,6 @@ class SessionModel(
                             }
                         }
                 }
-                val featureSwitches = store.workspaceFeatureSwitches(owner, ticket, snapshot)
                 val connectorAuthorization =
                     owner.connectors?.let { service ->
                         store.workspaceModel("conversation-connector-authorization") {
