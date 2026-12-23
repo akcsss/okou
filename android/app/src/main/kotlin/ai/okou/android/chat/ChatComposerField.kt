@@ -1271,7 +1271,7 @@ internal fun ChatComposerField(
                     )
                     .padding(vertical = cardVerticalPadding),
             ) {
-                if (showVisualization && visualization != null) {
+                if (showVisualization) {
                     VisualizationSummary(
                         selection = visualization,
                         enabled = visualizationEnabled,
