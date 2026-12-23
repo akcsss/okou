@@ -265,6 +265,8 @@ internal abstract class ForYouRootFixture : MainActivityFixture() {
 
     protected fun forYouModel(): ForYouModel = checkNotNull(forYouModelOrNull())
 
+    protected fun reloadFeed() = compose.runOnIdle { forYouModel().also { it.load() } }
+
     protected fun awaitUnavailableSource(threadId: String) = waitIdle {
         threadId in forYouModelOrNull()?.state?.value?.unavailableSources.orEmpty()
     }
@@ -1195,6 +1197,12 @@ internal class ForYouRootTest : ForYouRootFixture() {
         assertNotNull(fixture.feedback[0]["snapshot"])
     }
 
+    private fun SemanticsNodeInteraction.pressEnter() =
+        focus(assertSuccess = false).assertIsFocused().press(Key.Enter)
+}
+
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+internal class ForYouDirectionRootTest : ForYouRootFixture() {
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h470dp")
     fun theDirectionEditorStaysVisibleWhenTheImeFillsAShortWindow() =
@@ -1632,11 +1640,6 @@ internal class ForYouRootTest : ForYouRootFixture() {
         val sent = fixture.composer.inputs.values.single()
         assertReferencedText(sent.getValue("userMessage").jsonObject.getValue("parts").jsonArray)
     }
-
-    private fun reloadFeed() = compose.runOnIdle { forYouModel().also { it.load() } }
-
-    private fun SemanticsNodeInteraction.pressEnter() =
-        focus(assertSuccess = false).assertIsFocused().press(Key.Enter)
 
     private fun addUnreadableDirectionAttachment(): SemanticsNodeInteraction {
         val selection = Uri.parse("content://unavailable-test-document/unavailable.txt")
