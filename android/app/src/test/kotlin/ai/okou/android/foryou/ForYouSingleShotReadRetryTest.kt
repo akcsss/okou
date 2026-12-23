@@ -152,7 +152,7 @@ class ForYouSingleShotReadRetryTest {
         }
         seedDeck(service, model, "live")
         shown(model, "live")
-        runStep { model.act("live", laterAction("first")) }
+        runStep { model.respondLater("live", "first") }
         assertEquals(listOf("first"), feedback)
         service.cardsRead = { cards() }
         load(model)
@@ -160,14 +160,16 @@ class ForYouSingleShotReadRetryTest {
         service.cardsRead = { cards(suggestion("live")) }
         load(model)
         model.shown("live")
-        runStep { model.act("live", laterAction("second")) }
+        runStep { model.respondLater("live", "second") }
         assertEquals(2, reads)
         assertEquals(listOf("first", "second"), feedback)
     }
 
-    private fun laterAction(id: String? = null) =
-        if (id == null) ForYouAction.Respond(ForYouFeedbackRequestKind.LATER)
-        else ForYouAction.Respond(ForYouFeedbackRequestKind.LATER, id)
+    private fun ForYouModel.respondLater(cardId: String, id: String? = null) {
+        showFeedback(cardId, true)
+        val kind = ForYouFeedbackRequestKind.LATER
+        act(cardId, if (id == null) ForYouAction.Respond(kind) else ForYouAction.Respond(kind, id))
+    }
 
     private fun TestScope.load(model: ForYouModel) = runStep { model.load() }
 
@@ -639,7 +641,7 @@ class ForYouSingleShotReadRetryTest {
                 cancelAll(heldSummary403, heldFeedback) {
                     withHeldDeck(service, model) {
                         shown(model, "other")
-                        runStep { model.act("other", laterAction()) }
+                        runStep { model.respondLater("other") }
                         assertTrue(model.state.value.busy)
                         val transitions =
                             recordTransitions(model) {
@@ -734,7 +736,7 @@ class ForYouSingleShotReadRetryTest {
                     withHeldDeck(service, model) {
                         shown(model, "live")
                         service.cardAttempts = 0
-                        runStep { model.act("live", laterAction()) }
+                        runStep { model.respondLater("live") }
                         assertEquals(1, failures.size)
                         assertEvicted(checkNotNull(stateAtSessionFailure))
                         assertEquals(0, service.cardAttempts)
