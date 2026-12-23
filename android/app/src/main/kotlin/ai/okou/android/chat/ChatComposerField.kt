@@ -687,10 +687,13 @@ internal fun ChatComposerField(
                 WorkflowSuggestionPresentation()
             }
     val displayedWorkflowState = workflowPresentation?.display(workflowState) ?: workflowState
+    val workflowStart = workflowToken?.takeUnless { suggestionDismissed }?.range?.start
+    val skills = workflowStart?.let { rememberComposerSkills(model, activeController, entry, it) }
+    val latestSkills by rememberUpdatedState(skills)
     val workflowCandidates =
-        remember(displayedWorkflowState.snapshot, workflowQuery, workflowToken != null) {
+        remember(displayedWorkflowState.snapshot, workflowQuery, workflowToken != null, skills) {
             if (workflowToken == null) WorkflowCandidates()
-            else displayedWorkflowState.snapshot?.candidates(workflowQuery) ?: WorkflowCandidates()
+            else displayedWorkflowState.snapshot.slashCandidates(workflowQuery, skills)
         }
     val workflowHeight =
         workflowPanelHeight(workflowAnchor, appBarHeight, workflowCandidates.recent.isNotEmpty())
@@ -808,6 +811,23 @@ internal fun ChatComposerField(
         }
         current.insertWorkflow(item.name, token)
     }
+    fun chooseSlash(match: SlashMatch, token: WorkflowToken) {
+        when (match) {
+            is WorkflowMatch -> chooseWorkflow(match.workflow, token)
+            is SkillMatch ->
+                editFromPicker { current ->
+                    val skill = match.target
+                    if (
+                        current.workflowToken() != token ||
+                            skill.workspaceId != model.currentSkillWorkspace(target) ||
+                            (latestSkills as? ComposerSkills.Loaded)?.skills?.contains(skill) !=
+                                true
+                    )
+                        return@editFromPicker null
+                    current.content.insertSkill(token, skill)
+                }
+        }
+    }
     fun chooseMention(item: ComposerMentionTarget, token: MentionToken) =
         editFromPicker { current ->
             if (current.mentionToken() != token) null
@@ -856,7 +876,6 @@ internal fun ChatComposerField(
             highlightedMention = null
         }
     }
-    val workflowStart = workflowToken?.takeUnless { suggestionDismissed }?.range?.start
     LaunchedWhileInteractive(target.key, workflowStart, workflowCatalog) {
         if (workflowStart != null) workflowCatalog?.showSuggestions(target.threadId)
     }
@@ -1509,18 +1528,18 @@ internal fun ChatComposerField(
                         return true
                     }
                     val rows = workflowCandidates.rows
-                    val index = rows.indexOfFirst { it.workflow.id == highlightedWorkflow }
+                    val index = rows.indexOfFirst { it.id == highlightedWorkflow }
                     when (event.key) {
                         Key.Enter,
                         Key.NumPadEnter -> {
                             val item = rows.getOrNull(index) ?: return false
-                            chooseWorkflow(item.workflow, workflowToken)
+                            chooseSlash(item, workflowToken ?: return false)
                         }
                         Key.DirectionDown,
                         Key.DirectionUp -> {
                             if (rows.isEmpty()) return false
                             val next = nextCandidate(index, rows.size, event.key)
-                            highlightedWorkflow = rows[next].workflow.id
+                            highlightedWorkflow = rows[next].id
                             val headings =
                                 if (workflowCandidates.recent.isEmpty()) 0
                                 else if (next < workflowCandidates.recent.size) 1 else 2
@@ -1930,7 +1949,7 @@ internal fun ChatComposerField(
                                         focusableRows = false,
                                         interactive = interactive,
                                     ) {
-                                        chooseWorkflow(it, suggestion.token)
+                                        chooseSlash(it, suggestion.token)
                                     }
                                 is ActiveComposerSuggestion.Mention ->
                                     ComposerMentionRows(
@@ -1966,7 +1985,11 @@ internal fun ChatComposerField(
                 mentionVisit?.token != mentionToken -> LaunchedEffect(visit) { closePicker() }
             workflowVisit != null ->
                 ComposerSuggestionSheet(
-                    title = stringResource(R.string.composer_workflow_title),
+                    title =
+                        stringResource(
+                            if (skills == null) R.string.composer_workflow_title
+                            else R.string.composer_slash_title,
+                        ),
                     query = workflowVisit.token.query,
                     snackbar = conversationSnackbar,
                     onFeedbackInOverlay = onOptionsFeedbackInOverlay,
@@ -1976,8 +1999,9 @@ internal fun ChatComposerField(
                         checkNotNull(workflowCatalog),
                         picker,
                         refreshOnOpen = false,
+                        skills = skills,
                     ) {
-                        chooseWorkflow(it, workflowVisit.token)
+                        chooseSlash(it, workflowVisit.token)
                         closePicker()
                     }
                 }
@@ -2160,7 +2184,10 @@ private fun suggestionPanelTitle(suggestion: ActiveComposerSuggestion): String =
     stringResource(
         when (suggestion) {
             is ActiveComposerSuggestion.Workflow ->
-                if (suggestion.token.query.isEmpty()) R.string.composer_workflow_search
+                if (suggestion.candidates.skills != null) {
+                    if (suggestion.token.query.isEmpty()) R.string.composer_slash_search
+                    else R.string.composer_slash_title
+                } else if (suggestion.token.query.isEmpty()) R.string.composer_workflow_search
                 else R.string.composer_workflow_title
             is ActiveComposerSuggestion.Mention ->
                 when {
