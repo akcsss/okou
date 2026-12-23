@@ -1099,7 +1099,8 @@ internal fun ConversationRoute(
                             rowActionContext,
                             links,
                             visibleArtifacts,
-                            canOpenUserReference,
+                            canInvoke = canInvokeReplyAction,
+                            canOpenReference = canOpenUserReference,
                         )
                     } else null
                 if (
