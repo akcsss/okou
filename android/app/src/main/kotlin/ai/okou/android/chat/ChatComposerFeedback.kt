@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.OutputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -44,19 +40,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -91,8 +82,6 @@ internal fun ChatComposerFeedbackBlocks(
     maxHeight: Dp,
     gapPlaceholder: String,
     editorDescription: String,
-    mentionBgState: State<Color>,
-    mentionFgState: State<Color>,
     receiveContentActive: Boolean,
     receiveContentListener: ReceiveContentListener,
     onPreviewKeyEvent: (ComposerTextController, KeyEvent) -> Boolean,
@@ -175,26 +164,6 @@ internal fun ChatComposerFeedbackBlocks(
                             }
                     }
                 }
-                val latestMentions = rememberUpdatedState(block.mentions)
-                val inputTransformation =
-                    remember(controller) { controller.inputTransformationFor(false) }
-                val outputTransformation =
-                    remember(block.id, controller) {
-                        OutputTransformation {
-                            val currentMentions = controller.liveMentions(latestMentions.value)
-                            if (currentMentions.isEmpty()) return@OutputTransformation
-                            val rawText = asCharSequence().toString()
-                            val style =
-                                SpanStyle(
-                                    color = mentionFgState.value,
-                                    background = mentionBgState.value,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            for (mention in normalizeMentions(rawText, currentMentions)) {
-                                addStyle(style, mention.start, mention.end)
-                            }
-                        }
-                    }
                 if (block.isFeedback) {
                     val sourceLabel = feedbackSourceLabel(block.source)
                     Column(
@@ -259,7 +228,7 @@ internal fun ChatComposerFeedbackBlocks(
                             }
                         }
                         BlockTextField(
-                            editor = editor,
+                            mentions = block.mentions,
                             controller = controller,
                             focusRequester = focusRequester,
                             onFocusChanged = { onBlockFocusChanged(block.id, it) },
@@ -269,8 +238,6 @@ internal fun ChatComposerFeedbackBlocks(
                             placeholder = notePlaceholder,
                             description = notePlaceholder,
                             testTag = "composer_quote_note_${block.id}",
-                            inputTransformation = inputTransformation,
-                            outputTransformation = outputTransformation,
                             receiveContentActive = receiveContentActive,
                             receiveContentListener = receiveContentListener,
                             onPreviewKeyEvent = { onPreviewKeyEvent(controller, it) },
@@ -279,7 +246,7 @@ internal fun ChatComposerFeedbackBlocks(
                 } else {
                     Box(Modifier.fillMaxWidth().bringIntoViewRequester(bringIntoViewRequester)) {
                         BlockTextField(
-                            editor = editor,
+                            mentions = block.mentions,
                             controller = controller,
                             focusRequester = focusRequester,
                             onFocusChanged = { onBlockFocusChanged(block.id, it) },
@@ -289,8 +256,6 @@ internal fun ChatComposerFeedbackBlocks(
                             placeholder = gapPlaceholder,
                             description = editorDescription,
                             testTag = "composer_gap_${block.id}",
-                            inputTransformation = inputTransformation,
-                            outputTransformation = outputTransformation,
                             receiveContentActive = receiveContentActive,
                             receiveContentListener = receiveContentListener,
                             onPreviewKeyEvent = { onPreviewKeyEvent(controller, it) },
@@ -305,7 +270,7 @@ internal fun ChatComposerFeedbackBlocks(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BlockTextField(
-    editor: JournalEditor,
+    mentions: List<ComposerInlineMention>,
     controller: ComposerTextController,
     focusRequester: FocusRequester,
     onFocusChanged: (Boolean) -> Unit,
@@ -315,15 +280,16 @@ private fun BlockTextField(
     placeholder: String,
     description: String,
     testTag: String,
-    inputTransformation: androidx.compose.foundation.text.input.InputTransformation,
-    outputTransformation: OutputTransformation,
     receiveContentActive: Boolean,
     receiveContentListener: ReceiveContentListener,
     onPreviewKeyEvent: (KeyEvent) -> Boolean,
 ) {
-    val colors = MaterialTheme.colorScheme
-    BasicTextField(
-        state = editor.state,
+    ComposerReferenceField(
+        editorKey = controller,
+        controller = controller,
+        mentions = mentions,
+        placeholder = placeholder,
+        textPadding = 4.dp,
         modifier =
             Modifier.fillMaxWidth()
                 .heightIn(min = minimumHeight)
@@ -337,30 +303,7 @@ private fun BlockTextField(
                 .testTag(testTag)
                 .semantics { contentDescription = description },
         enabled = editingEnabled,
-        onTextLayout = { controller.textLayout = it },
-        inputTransformation = inputTransformation,
         textStyle = textStyle,
-        cursorBrush = SolidColor(colors.onSurface),
-        lineLimits = TextFieldLineLimits.MultiLine(),
-        outputTransformation = outputTransformation,
-        decorator = { inner ->
-            Box(
-                Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp, bottom = 4.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (editor.state.text.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        modifier = Modifier.clearAndSetSemantics {},
-                        color = colors.onSurfaceVariant,
-                        style = textStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                inner()
-            }
-        },
     )
 }
 

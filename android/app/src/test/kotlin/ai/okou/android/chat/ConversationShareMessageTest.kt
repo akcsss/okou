@@ -314,7 +314,7 @@ internal class ConversationShareMessageTest : ComposeRuleFixture {
                 "user-inline",
                 HistoryRole.User,
                 textBlock("Review "),
-                referenceBlock("spec.md", HistoryInlineReference.Title),
+                referenceBlock("spec.md", HistoryInlineReference.Artifact(CHAT_PERSONAL)),
                 textBlock(" before release"),
                 referenceBlock(),
                 attachmentBlock("brief.pdf"),
@@ -358,7 +358,7 @@ internal class ConversationShareMessageTest : ComposeRuleFixture {
         }
 
         val palette = resolvePalette(OkouColorPalette.DEFAULT, dark = false)
-        text("Review spec.md before release").assertIsDisplayed()
+        text("Review Artifact spec.md before release").assertIsDisplayed()
         text("spec.md").assertDoesNotExist()
         assertStyledText("Reference", 12.sp, palette.onSurfaceVariant)
         assertStyledText("brief.pdf", 14.sp, palette.onSurfaceVariant)
@@ -381,7 +381,7 @@ internal class ConversationShareMessageTest : ComposeRuleFixture {
                     "Ship on Tuesday.",
                     artifact,
                     textBlock("Check "),
-                    referenceBlock("checklist.md", HistoryInlineReference.Title),
+                    referenceBlock("checklist.md", HistoryInlineReference.Artifact(CHAT_PERSONAL)),
                     textBlock(" first."),
                 ),
                 feedbackBlock(
@@ -414,7 +414,7 @@ internal class ConversationShareMessageTest : ComposeRuleFixture {
             assertSubstringsAbsent("launch-plan.md")
             assertStyledText("Ship on Tuesday.", 14.sp, expectedMuted, useUnmergedTree = true)
             assertStyledText(
-                "Check checklist.md first.",
+                "Check Artifact checklist.md first.",
                 16.sp,
                 expectedForeground,
                 useUnmergedTree = true,
@@ -464,7 +464,11 @@ internal class ConversationShareMessageTest : ComposeRuleFixture {
         }
         fun checkContent() {
             for (label in
-                listOf("Review plan\nBefore publishing", "/review", "plan.v2.annotated.png")) {
+                listOf(
+                    "Review plan\nBefore publishing",
+                    "Skill /review",
+                    "plan.v2.annotated.png",
+                )) {
                 text(label, useUnmergedTree = true).assertIsDisplayed().assertHasNoClickAction()
             }
             assertSubstringsAbsent(
@@ -537,11 +541,13 @@ internal class ConversationShareMessageTest : ComposeRuleFixture {
         }
         val row = tag("conversation_share_choice_path")
         row.assertIsOff()
-        val label = text("@$path", useUnmergedTree = true)
+        val label = text("File @$path", useUnmergedTree = true)
         val layout = label.assertIsDisplayed().assertHasNoClickAction().textLayoutResult()
         assertTrue(layout.lineCount > 1)
         assertFalse(layout.hasVisualOverflow)
-        assertTrue(layout.layoutInput.text.getLinkAnnotations(0, path.length + 1).isEmpty())
+        val content = layout.layoutInput.text
+        assertEquals("@$path", content.withoutReferenceDecorations())
+        assertTrue(content.getLinkAnnotations(0, content.length).isEmpty())
         row.performClick().assertIsOn()
         label.assertIsDisplayed().assertHasNoClickAction()
     }

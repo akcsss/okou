@@ -55,9 +55,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -89,7 +87,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -111,10 +108,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -208,9 +203,21 @@ internal class ComposerTextController(
         if (spans.isEmpty()) return false
         val selection = editor.selection
         val layout = textLayout() ?: return false
-        if (selection.end > layout.layoutInput.text.length) return false
+        // Display prefixes change UTF-16 offsets but never add a paragraph. Resolve the
+        // direction at the corresponding visual paragraph, even after earlier mentions.
+        val visual = layout.layoutInput.text.text
+        var paragraph = 0
+        if (!currentShortWindow) {
+            val raw = editor.text
+            for (i in 0 until selection.end) {
+                if (raw[i] == '\n') {
+                    paragraph = visual.indexOf('\n', paragraph) + 1
+                    if (paragraph == 0) return false
+                }
+            }
+        }
         val backwardKey =
-            if (layout.getParagraphDirection(selection.end) == ResolvedTextDirection.Rtl)
+            if (layout.getParagraphDirection(paragraph) == ResolvedTextDirection.Rtl)
                 Key.DirectionRight
             else Key.DirectionLeft
         val next =
@@ -380,7 +387,6 @@ internal fun ChatComposerField(
         remember(target.key) { mutableStateOf<Pair<ComposerDraftPosition, Boolean>?>(null) }
     val controller = remember(input, model, target) { ComposerTextController(input, model, target) }
     DisposableEffect(controller) { onDispose { controller.synchronize() } }
-    val latestController by rememberUpdatedState(controller)
     val activeBlockId =
         if (!state.hasFeedback) null
         else
@@ -508,37 +514,7 @@ internal fun ChatComposerField(
         destination?.let { stringResource(R.string.composer_project_destination, label, it.name) }
             ?: label
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
-    val shortWindowState = rememberUpdatedState(shortWindow)
     val activeEffectiveMentions = activeController.liveMentions(activeMentions)
-    val committedMentionsState = rememberUpdatedState(mentions)
-    val mentionBgState = rememberUpdatedState(colors.secondaryContainer)
-    val mentionFgState = rememberUpdatedState(colors.onSecondaryContainer)
-    // A new transformation identity restarts Compose's active platform input session.
-    val draftDisplay =
-        remember(editorKey) {
-            OutputTransformation {
-                val currentMentions = latestController.liveMentions(committedMentionsState.value)
-                val rawText =
-                    if (currentMentions.isNotEmpty()) asCharSequence().toString() else null
-                if (shortWindowState.value) {
-                    for (index in 0 until length) {
-                        val ch = charAt(index)
-                        if (ch == '\n' || ch == '\r') replace(index, index + 1, " ")
-                    }
-                }
-                if (rawText != null) {
-                    val style =
-                        SpanStyle(
-                            color = mentionFgState.value,
-                            background = mentionBgState.value,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    for (mention in normalizeMentions(rawText, currentMentions)) {
-                        addStyle(style, mention.start, mention.end)
-                    }
-                }
-            }
-        }
     val lineHeight = with(LocalDensity.current) { textStyle.lineHeight.toDp() }
     val textPadding =
         when {
@@ -1561,8 +1537,6 @@ internal fun ChatComposerField(
                         maxHeight = maxFeedbackHeight,
                         gapPlaceholder = placeholder,
                         editorDescription = editorDescription,
-                        mentionBgState = mentionBgState,
-                        mentionFgState = mentionFgState,
                         receiveContentActive = receiveContentActive,
                         receiveContentListener = receiveContentListener,
                         onPreviewKeyEvent = ::handleEditorKeyEvent,
@@ -1613,12 +1587,13 @@ internal fun ChatComposerField(
                             }
                         // Scroll state saved by Compose belongs to this orientation.
                         key(shortWindow) {
-                            val branchInputTransformation =
-                                remember(controller, shortWindow) {
-                                    controller.inputTransformationFor(shortWindow)
-                                }
-                            BasicTextField(
-                                state = input.state,
+                            ComposerReferenceField(
+                                editorKey = editorKey,
+                                controller = controller,
+                                mentions = mentions,
+                                placeholder = placeholder,
+                                textPadding = textPadding,
+                                startPadding = if (showAttachmentCount) 4.dp else 0.dp,
                                 modifier =
                                     Modifier.weight(1f)
                                         .heightIn(
@@ -1651,10 +1626,7 @@ internal fun ChatComposerField(
                                         .testTag("message_input")
                                         .semantics { contentDescription = editorDescription },
                                 enabled = editingEnabled,
-                                onTextLayout = { controller.textLayout = it },
-                                inputTransformation = branchInputTransformation,
                                 textStyle = textStyle,
-                                cursorBrush = SolidColor(colors.onSurface),
                                 lineLimits =
                                     when {
                                         shortWindow -> TextFieldLineLimits.SingleLine
@@ -1668,31 +1640,6 @@ internal fun ChatComposerField(
                                             )
                                         else -> TextFieldLineLimits.MultiLine()
                                     },
-                                outputTransformation = draftDisplay,
-                                decorator = { editor ->
-                                    Box(
-                                        Modifier.fillMaxWidth()
-                                            .padding(
-                                                start = if (showAttachmentCount) 4.dp else 0.dp,
-                                                top = textPadding,
-                                                end = 8.dp,
-                                                bottom = textPadding,
-                                            ),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
-                                        if (input.state.text.isEmpty()) {
-                                            Text(
-                                                placeholder,
-                                                modifier = Modifier.clearAndSetSemantics {},
-                                                color = colors.onSurfaceVariant,
-                                                style = textStyle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        editor()
-                                    }
-                                },
                             )
                             if (restoreFocusOnResize) {
                                 LaunchedWhenInteractive(editorFocus) { editorFocus.requestFocus() }

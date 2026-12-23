@@ -172,8 +172,9 @@ private fun List<HistoryBlock>.needsPreviewWarning(): Boolean = indices.any { in
             // The publisher skips workspace labels and brackets each other title separately.
             when (block.inlineReference) {
                 null -> true
-                HistoryInlineReference.Workspace -> false
-                HistoryInlineReference.Title -> hasSnapshotLinkInTitle(index, title)
+                is HistoryInlineReference.WorkspaceFile,
+                is HistoryInlineReference.Skill -> false
+                else -> hasSnapshotLinkInTitle(index, title)
             }
         }
         else -> false
