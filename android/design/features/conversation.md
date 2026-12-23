@@ -103,6 +103,11 @@ no transcript notice.
 
 ## Structured feedback and inline references
 
+- **[Templates](composer.md#templates):** Keep the submitted title visible
+  in the message or quote note through delivery, retry and reopening, even
+  after a catalog entry disappears. Keep settings and preview addresses out
+  of the paragraph. Reading a template never opens its preview or starts a task.
+
 - **Visualization choices:** Below the message, wrap the selected output and
   chart names in a compact `bodySmall` line in `OnSurfaceVariant`. Use the
   [composer labels](composer.md#visualization) in selection order. Keep the
@@ -606,6 +611,9 @@ the full-page empty state when no rules deliver here.
 - System-managed rules are read-only.
 
 ## Verification
+
+- Compare the selected template with the pending, rejected and delivered
+  bubbles, both on its own and beside another reference with the same name.
 
 - Verify explicit Report and chart-only messages after reload, including
   mixed languages, wrapped labels, light/dark themes and large text.
