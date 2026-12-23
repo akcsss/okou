@@ -7,6 +7,7 @@ import ai.okou.android.FIRST_SUGGESTION
 import ai.okou.android.TestChatComposerService
 import ai.okou.android.TestChatService
 import ai.okou.android.TestOkouApplication
+import ai.okou.android.WorkspaceForYouResponses
 import ai.okou.android.advanceAndRun
 import ai.okou.android.api.ApiFailure
 import ai.okou.android.api.RequiredUpdate
@@ -345,8 +346,7 @@ class ForYouSingleShotReadRetryTest {
             model =
                 ForYouModel(
                         service,
-                        chats,
-                        CompletableDeferred(composer),
+                        CompletableDeferred(WorkspaceForYouResponses(chats, composer)),
                         authorized,
                         { error -> sessionFailure(error, model.state.value) },
                     )

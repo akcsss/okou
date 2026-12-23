@@ -146,10 +146,12 @@ internal fun ConversationRoute(
     listState: State<ChatListUiState>,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
-    composer: ChatComposerModel? = null,
+    localMessages: List<ComposerMessagePreview> = emptyList(),
+    isForkOpen: () -> Boolean = { false },
+    onRetryRejectedSend: ((String) -> Unit)? = null,
     historyAvailable: Boolean = true,
     controls: ConversationRunControls? = null,
-    workflowOverlay: ComposerWorkflowOverlay? = null,
+    workflowOpen: Boolean = false,
     feedback: SnackbarHostState? = null,
     feedbackBottomPadding: Dp = 8.dp,
     restorePaneFocus: (() -> Unit)? = null,
@@ -228,12 +230,6 @@ internal fun ConversationRoute(
                     }
                 }
             val output = controls?.output ?: model.output.state.collectAsStateWithLifecycle().value
-            val input =
-                if (controls == null) composer?.uiState?.collectAsStateWithLifecycle() else null
-            val localMessages by
-                remember(input, threadId) {
-                    derivedStateOf { input?.value?.messagesFor(threadId).orEmpty() }
-                }
             val thread = state.thread?.takeIf { historyAvailable && it.id == threadId }
             val missing = historyAvailable && state.phase == HistoryPhase.Missing
             val transcript = state.transcript.takeIf { thread != null && !missing }
@@ -692,7 +688,7 @@ internal fun ConversationRoute(
                 val canInvokeReplyAction = {
                     interactive &&
                         usageSelection == null &&
-                        composer?.replyFork == null &&
+                        !isForkOpen() &&
                         ratingModel?.state?.value?.draft == null &&
                         !isSharing()
                 }
@@ -1013,7 +1009,6 @@ internal fun ConversationRoute(
                 val revealHiddenReply = atEnd && completingReply != null && !latestAtReadingEdge
                 val newReplyUnseen =
                     replyBadge.newReply || (!replyBadge.hasSeenLatest && conversationRow.unread)
-                val workflowOpen = workflowOverlay?.open == true
                 val jump =
                     when {
                         workflowOpen || sendMotion?.movesList == true -> null
@@ -1515,19 +1510,17 @@ internal fun ConversationRoute(
                                                             entry,
                                                             artifactActions = visibleArtifacts,
                                                             retryRejectedSend =
-                                                                composer
-                                                                    ?.takeIf {
-                                                                        entry.preview
-                                                                            ?.rejectedSend != null
+                                                                if (
+                                                                    entry.preview?.rejectedSend !=
+                                                                        null &&
+                                                                        onRetryRejectedSend != null
+                                                                ) {
+                                                                    {
+                                                                        onRetryRejectedSend(
+                                                                            entry.message.id,
+                                                                        )
                                                                     }
-                                                                    ?.let {
-                                                                        {
-                                                                            it.retryRejectedSend(
-                                                                                threadId,
-                                                                                entry.message.id,
-                                                                            )
-                                                                        }
-                                                                    },
+                                                                } else null,
                                                             findHighlight = highlight,
                                                             links = links,
                                                             code = code,

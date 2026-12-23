@@ -2,6 +2,7 @@ package ai.okou.android.auth
 
 import ai.okou.android.ConnectorAuthorizationReturnInbox
 import ai.okou.android.PaneReadAnnouncements
+import ai.okou.android.WorkspaceForYouResponses
 import ai.okou.android.api.ApiFailure
 import ai.okou.android.api.WorkspaceTokenProvider
 import ai.okou.android.api.generated.Organization
@@ -38,6 +39,7 @@ import ai.okou.android.entry.AppEntryInbox
 import ai.okou.android.entry.AppEntryRequest
 import ai.okou.android.entry.HomeScreenSource
 import ai.okou.android.entry.HomeScreenSync
+import ai.okou.android.foryou.ForYouResponses
 import ai.okou.android.instructions.PersonalInstructionsDraftStore
 import ai.okou.android.instructions.PersonalInstructionsModel
 import ai.okou.android.preferences.CachedMemberPreferences
@@ -936,7 +938,7 @@ class SessionModel(
             fun openCache(identity: WorkspaceIdentity) =
                 chatCache.open(identity) { current(ticket, snapshot) }.also { workspaceCache = it }
 
-            val forYouComposer = CompletableDeferred<ChatComposerModel>()
+            val forYouResponses = CompletableDeferred<ForYouResponses>()
             try {
                 val initialEntry = initialIdentity == null && checkingFrom == null
                 val cached =
@@ -952,7 +954,7 @@ class SessionModel(
                         val cache = openCache(preparedIdentity)
                         val (chats, history) =
                             store.chatModels(owner, preparedIdentity, cache, ticket, snapshot, gate)
-                        val forYou = store.forYou(owner, chats, forYouComposer, ticket, snapshot)
+                        val forYou = store.forYou(owner, forYouResponses, ticket, snapshot)
                         val cached =
                             OpeningWorkspace.Cached(
                                 preparedIdentity,
@@ -1131,7 +1133,7 @@ class SessionModel(
                     )
                 }
                 val forYou =
-                    cached?.forYou ?: store.forYou(owner, chats, forYouComposer, ticket, snapshot)
+                    cached?.forYou ?: store.forYou(owner, forYouResponses, ticket, snapshot)
                 val entries =
                     cached?.entries
                         ?: store.entryModels(
@@ -1241,7 +1243,7 @@ class SessionModel(
                         checkingWorkspace = false,
                     ),
                 )
-                forYouComposer.complete(composer)
+                forYouResponses.complete(WorkspaceForYouResponses(chats, composer))
                 preferencesRead = preferencesRead ?: restorePreferences(identity)
                 preparation?.let(chats::restoreStartupCache)
                 // The list owns restoration after handoff, including during bootstrap retries.
@@ -1285,7 +1287,7 @@ class SessionModel(
                     )
                 }
             } finally {
-                forYouComposer.cancel()
+                forYouResponses.cancel()
                 preferencesRead?.cancel()
                 preparation?.cancel()
             }
@@ -1373,8 +1375,7 @@ class SessionModel(
 
     private fun ViewModelStore.forYou(
         owner: WorkspaceSession,
-        chats: ChatListModel,
-        composer: Deferred<ChatComposerModel>,
+        responses: Deferred<ForYouResponses>,
         ticket: Long,
         snapshot: AuthenticationState,
     ) =
@@ -1382,8 +1383,7 @@ class SessionModel(
             workspaceModel {
                 ai.okou.android.foryou.ForYouModel(
                     service,
-                    chats,
-                    composer,
+                    responses,
                     { current(ticket, snapshot) },
                     { workspaceFailure(ticket, snapshot, it) },
                     realtimeInvalidations =
