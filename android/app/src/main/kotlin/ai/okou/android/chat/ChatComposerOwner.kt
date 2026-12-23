@@ -918,6 +918,7 @@ internal class ChatComposerOwner(
             mutable.value = state.copy(journal = updated)
             return
         }
+        draftSynchronizer.markVisualizationEdited(key)
         replace(updated)
         synchronizeServerDraft(connection, key)
     }

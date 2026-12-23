@@ -199,7 +199,9 @@ internal fun ChatConnectorOptionsButton(
     val summary = visualization?.summary()
     IconButton(
         onClick = { openOptions(ComposerOptionsPage.Options) },
-        enabled = editAvailable && (canPickAttachments || canBrowseWorkflows || modelEnabled),
+        enabled =
+            editAvailable &&
+                (canPickAttachments || canBrowseWorkflows || modelEnabled || visualizationEnabled),
         colors =
             IconButtonDefaults.iconButtonColors(
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,

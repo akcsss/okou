@@ -35,6 +35,7 @@ internal class ServerDraftSynchronizer(
     ) {
         var job: Job? = null
         var refresh = false
+        var visualizationEdited = false
     }
 
     private val draftWork = mutableMapOf<String, DraftWork>()
@@ -54,6 +55,10 @@ internal class ServerDraftSynchronizer(
     }
 
     fun isWorking(key: String): Boolean = key in draftWork
+
+    fun markVisualizationEdited(key: String) {
+        draftWork[key]?.visualizationEdited = true
+    }
 
     fun markReadable(key: String) {
         readableDrafts += key
@@ -116,22 +121,22 @@ internal class ServerDraftSynchronizer(
                         journal = state.value.journal ?: return@launch
                         val local = journal.drafts[target.key] ?: EditableComposerDraft()
                         val sync = document["sync"] as? JsonObject
+                        // A choice made while opening the editor must not replace the unseen
+                        // message body, references or files with the local snapshot.
+                        val onlySelectionChanged =
+                            work.visualizationEdited &&
+                                !before.dirty &&
+                                local ==
+                                    before.copy(
+                                        visualization = local.visualization,
+                                        revision = local.revision,
+                                        dirty = true,
+                                    )
                         if (
-                            local.dirty &&
-                                (local.sync == null || sync == null) &&
-                                local.sync != sync
-                        ) {
-                            replace(
-                                journal.copy(
-                                    drafts =
-                                        journal.drafts + (target.key to local.copy(sync = sync)),
-                                ),
-                            )
-                        }
-                        if (
-                            !local.dirty &&
-                                local.revision == before.revision &&
-                                (!local.sameContentAs(remote) || local.sync != sync)
+                            onlySelectionChanged ||
+                                (!local.dirty &&
+                                    local.revision == before.revision &&
+                                    (!local.sameContentAs(remote) || local.sync != sync))
                         ) {
                             val attachments = remote.restoreAttachments(local.attachments)
                             replace(
@@ -145,7 +150,10 @@ internal class ServerDraftSynchronizer(
                                                     mentions = remote.mentions,
                                                     attachments = attachments,
                                                     structuredParts = remote.structuredParts,
-                                                    visualization = remote.visualization,
+                                                    visualization =
+                                                        if (onlySelectionChanged)
+                                                            local.visualization
+                                                        else remote.visualization,
                                                     feedbackBlocks = remote.feedbackBlocks,
                                                     textGaps = remote.textGaps,
                                                 )),
@@ -154,6 +162,17 @@ internal class ServerDraftSynchronizer(
                             (local.attachments - attachments.toSet()).forEach {
                                 discardAttachment(it.key)
                             }
+                        } else if (
+                            local.dirty &&
+                                (local.sync == null || sync == null) &&
+                                local.sync != sync
+                        ) {
+                            replace(
+                                journal.copy(
+                                    drafts =
+                                        journal.drafts + (target.key to local.copy(sync = sync)),
+                                ),
+                            )
                         }
                         val opened = openedTarget
                         if (

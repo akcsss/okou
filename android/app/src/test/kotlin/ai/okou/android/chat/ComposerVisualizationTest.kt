@@ -3,10 +3,16 @@ package ai.okou.android.chat
 import ai.okou.android.CHAT_PERSONAL
 import ai.okou.android.TestOkouApplication
 import ai.okou.android.api.generated.AcceptedInput
+import ai.okou.android.api.generated.DraftReceipt
+import ai.okou.android.api.generated.DraftReceiptSync
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +107,71 @@ internal class ComposerVisualizationTest : ChatComposerModelTestFixture() {
                 ),
                 service.requests.single().userMessage,
             )
+        }
+
+    @Test
+    fun selectionDuringHydrationKeepsTheWebBodyAndNextSelectionFollowsTheSendReset() =
+        check { service, _, create ->
+            val gate = service.gate()
+            val file = attachmentRef()
+            val chat = ComposerMentionTarget.Chat(CHAT_PERSONAL, "Planning")
+            val body = listOf(textDraftPart("Compare "), chat.messagePart(), file.draftPart())
+            val initial = DraftReceiptSync(1, 1, "initial", "first")
+            service.draftRead = {
+                gate.await()
+                draftDocument(listOf(context(webReport)) + body, listOf(file)) +
+                    ("sync" to Json.encodeToJsonElement(initial))
+            }
+            val commits = mutableListOf<JsonObject>()
+            service.draftCommit = { target, document ->
+                assertEquals(remote, target)
+                commits += document
+                DraftReceipt(initial.copy(revision = commits.size + 1L), refresh = false)
+            }
+            val model = openModel(create)
+            assertEquals(ComposerSync.Loading, model.sync())
+            model.editVisualization(existing) { charts }
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf(charts.part()) + body, commits.single().messageParts())
+            assertEquals(Json.encodeToJsonElement(initial), commits.single()["sync"])
+            assertEquals(listOf(file), commits.single().attachmentReferences())
+            val accepted = service.gate()
+            service.write = {
+                accepted.await()
+                AcceptedInput(CHAT_PERSONAL)
+            }
+            model.send(existing)
+            runCurrent()
+            model.editVisualization(existing) { report }
+            runCurrent()
+            assertEquals(1, commits.size)
+            accepted.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                listOf(false, true, false).map { JsonPrimitive(it) },
+                commits.map { it["sent"] },
+            )
+            assertEquals(emptyList<JsonObject>(), commits[1].messageParts())
+            assertEquals(listOf(report.part()), commits[2].messageParts())
+            assertEquals(report, model.uiState.value.draft(existing)?.visualization)
+        }
+
+    @Test
+    fun clearingBeforeTheFirstReadCompletesDoesNotEraseTheWebMessage() =
+        check { service, _, create ->
+            val gate = service.gate()
+            service.draftRead = {
+                gate.await()
+                draftDocument(listOf(context(webReport), textDraftPart("Web")), emptyList())
+            }
+            val model = openModel(create)
+            model.editVisualization(existing) { charts }
+            model.editVisualization(existing) { VisualizationSelection() }
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("Web", model.entry().text)
+            assertEquals(plainDraftDocument("Web"), service.drafts[remote])
         }
 
     @Test
