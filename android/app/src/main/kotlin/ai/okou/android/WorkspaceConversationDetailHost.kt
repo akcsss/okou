@@ -992,6 +992,7 @@ internal fun ColumnScope.WorkspaceMainDetailHost(
                     chrome.forYouPositions,
                     editorState = chrome.forYouEditorState,
                     wide = listWidth != null,
+                    compactEditor = detailBarMetrics.compactForYouEditor,
                     scene = forYouScene,
                     hasDirectionInput = { cardId -> composer?.hasDirectionInput(cardId) == true },
                     isCurrentDestination = isCurrentDestination,

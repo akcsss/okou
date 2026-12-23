@@ -500,6 +500,7 @@ internal class OkouLiveTransitionTest : OkouLiveTransitionFixture() {
                             cardPositions = rememberForYouCardPositions(),
                             editorState = rememberForYouEditorState(),
                             wide = false,
+                            compactEditor = false,
                             scene = rememberForYouScene(state),
                             hasDirectionInput = { false },
                             isCurrentDestination = { showingDetail },
