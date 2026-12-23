@@ -456,9 +456,9 @@ class StructuredUserMessageTest {
     }
 
     @Test
-    fun invalidAnnotatedPartCannotReintroduceTheStagedOriginal() {
+    fun invalidAnnotatedPartCannotReintroduceOrShareTheStagedOriginal() {
         val upload = ChatAttachmentReference("original", "photo.png", "image/png")
-        for (invalid in listOf("null", "123", "\"\"", "\"original\"")) {
+        for (invalid in listOf("null", "123", "\"\"", "\"original\"", "\"ORIGINAL\"")) {
             val file =
                 filePart(
                     upload.id,
@@ -470,6 +470,16 @@ class StructuredUserMessageTest {
             val block = projectUserMessageBlocks(document, listOf(upload)).single()
             assertEquals(upload.filename, block.title)
             assertNull(block.displayAttachment)
+            val input = eventParts(txt("Review"), file)
+            val history =
+                projectHistory(
+                    HistoryCheckpoint(
+                        CHAT_PERSONAL,
+                        listOf(input),
+                        HistoryCursor(input.id, input.seqId),
+                    ),
+                )
+            assertTrue(conversationShareRows(history).isEmpty())
         }
     }
 

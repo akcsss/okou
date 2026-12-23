@@ -77,6 +77,7 @@ data class HistoryBlock(
     val feedback: HistoryFeedback? = null,
     val questionAnswer: HistoryQuestionAnswer? = null,
     internal val annotatedFileId: String? = null,
+    internal val unresolvedFile: Boolean = false,
     internal val voiceClipIds: List<String> = emptyList(),
     val workflowRecap: HistoryWorkflowRecap? = null,
 ) {
@@ -572,7 +573,7 @@ private fun JsonObject.fileBlock(): HistoryBlock {
             ("annotatedFileId" in this &&
                 (annotatedId.isNullOrBlank() || annotatedId.equals(id, ignoreCase = true)))
     )
-        return reference("filenameSnapshot")
+        return reference("filenameSnapshot").copy(unresolvedFile = true)
     return ChatAttachmentReference(id, name, mime).historyBlock(annotatedId)
 }
 
