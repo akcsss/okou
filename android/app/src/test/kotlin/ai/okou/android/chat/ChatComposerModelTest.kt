@@ -629,28 +629,6 @@ internal class ChatComposerModelTest : ChatComposerModelTestFixture() {
         }
 
     @Test
-    fun targetedRefreshKeepsNewerTypingAndSavesItToTheSameDraft() =
-        check { service, store, create ->
-            service.drafts[existingRemote] = plainDraftDocument("Original")
-            val model = openModel(create)
-            val read = service.gate()
-            service.draftRead = {
-                read.await()
-                plainDraftDocument("Remote edit")
-            }
-            model.draftChanged(CHAT_PERSONAL)
-            runCurrent()
-            assertEquals(ComposerSync.Loading, model.sync())
-            model.edit(existing, "Keep typing")
-            read.complete(Unit)
-            advanceUntilIdle()
-
-            assertEquals("Keep typing", model.entry().text)
-            assertEquals("Keep typing", service.draftText())
-            assertFalse(store.journal().drafts.getValue(existing.key).dirty)
-        }
-
-    @Test
     fun computerPrefillPreservesTheProjectAndDraftAndSendsOnlyOnRequest() =
         check { service, store, create ->
             val target = ComposerMentionTarget.Computer(CHAT_PERSONAL, "Mac")
@@ -1249,6 +1227,31 @@ internal class ChatComposerModelTest : ChatComposerModelTestFixture() {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestOkouApplication::class)
 internal class ChatComposerSendModelTest : ChatComposerModelTestFixture() {
+    @Test
+    fun targetedRefreshKeepsNewerTypingForTheSavedDraftAndTheNextSend() =
+        check { service, store, create ->
+            service.drafts[existingRemote] = plainDraftDocument("Original")
+            val model = openModel(create)
+            val read = service.gate()
+            service.draftRead = {
+                read.await()
+                plainDraftDocument("Remote edit")
+            }
+            model.draftChanged(CHAT_PERSONAL)
+            runCurrent()
+            assertEquals(ComposerSync.Loading, model.sync())
+            model.edit(existing, "Keep typing")
+            read.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals("Keep typing", model.entry().text)
+            assertEquals("Keep typing", service.draftText())
+            assertFalse(store.journal().drafts.getValue(existing.key).dirty)
+            model.send(existing)
+            runCurrent()
+            assertEquals("Keep typing", service.requests.single().prompt)
+        }
+
     @Test
     fun replacingAnOversizedAttachmentPreservesItsSlotAndUploadedSibling() =
         check { service, store, create ->
