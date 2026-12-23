@@ -630,6 +630,7 @@ internal class ChatComposerOwner(
                         val localParts =
                             if (
                                 local.structuredParts != null ||
+                                    local.visualization != null ||
                                     local.mentions.isNotEmpty() ||
                                     local.hasFeedback
                             )
@@ -673,6 +674,7 @@ internal class ChatComposerOwner(
                         revision = local.revision + 1,
                         attachments = files + clips,
                         structuredParts = content.structuredParts,
+                        visualization = content.visualization,
                         mentions = content.mentions,
                         feedbackBlocks = content.feedbackBlocks,
                         textGaps = content.textGaps,
@@ -893,6 +895,30 @@ internal class ChatComposerOwner(
             return
         }
         replace(updated, debounce = true)
+        synchronizeServerDraft(connection, key)
+    }
+
+    fun editVisualization(
+        connection: Connection,
+        target: ComposerTarget,
+        change: (VisualizationSelection) -> VisualizationSelection,
+    ) {
+        val state = mutable.value
+        if (!connection.current() || !state.canEditVisualization(target)) return
+        val journal = state.journal ?: return
+        val key = target.draftKey(journal)
+        val draft = journal.drafts[key] ?: EditableComposerDraft()
+        val selection = change(draft.visualization ?: VisualizationSelection()).nonEmpty()
+        if (selection == draft.visualization) return
+        if (key == "new:") journal.followUp?.visualizationEditedFrom(target.key)
+        val edited =
+            draft.copy(visualization = selection, dirty = true, revision = draft.revision + 1)
+        val updated = journal.copy(drafts = journal.drafts + (key to edited))
+        if (target.fork != null) {
+            mutable.value = state.copy(journal = updated)
+            return
+        }
+        replace(updated)
         synchronizeServerDraft(connection, key)
     }
 
@@ -1702,6 +1728,7 @@ internal class ChatComposerOwner(
         val structuredMessage =
             if (
                 hasVoice ||
+                    draft.visualization != null ||
                     draft.structuredParts != null ||
                     draft.mentions.isNotEmpty() ||
                     draft.hasFeedback
@@ -2383,7 +2410,11 @@ internal class ChatComposerOwner(
             return
         }
         val currentDraft = journal.drafts["new:"] ?: EditableComposerDraft()
+        // An explicit clear in the follow-up also supersedes the rejected selection.
         val restored = draft.mergeRejectedWith(currentDraft)
+        val keepSelection =
+            pending.firstInput.followUp?.visualizationEdited == true ||
+                currentDraft.visualization != null
         val unavailable = error.code == "PROJECT_DESTINATION_UNAVAILABLE"
         replace(
             journal.copy(
@@ -2398,6 +2429,9 @@ internal class ChatComposerOwner(
                     journal.drafts +
                         ("new:" to
                             restored.copy(
+                                visualization =
+                                    if (keepSelection) currentDraft.visualization
+                                    else draft.visualization,
                                 dirty = true,
                                 revision = currentDraft.revision + 1,
                             )),

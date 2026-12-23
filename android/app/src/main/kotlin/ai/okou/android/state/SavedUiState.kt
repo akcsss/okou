@@ -357,13 +357,14 @@ internal enum class ComposerOptionsPage {
     Options,
     Model,
     Workflow,
+    Visualization,
 }
 
 internal data class ComposerOptionsPresentation(
     val page: ComposerOptionsPage = ComposerOptionsPage.Closed,
     val restoreEditor: Boolean = false,
     val restoreKeyboard: Boolean = false,
-    val directModel: Boolean = false,
+    val direct: Boolean = false,
 )
 
 @Composable
@@ -377,7 +378,7 @@ internal fun rememberComposerOptions(targetKey: String): MutableState<ComposerOp
                         value.page.name,
                         value.restoreEditor,
                         value.restoreKeyboard,
-                        value.directModel,
+                        value.direct,
                     )
                 },
                 restore = { values ->

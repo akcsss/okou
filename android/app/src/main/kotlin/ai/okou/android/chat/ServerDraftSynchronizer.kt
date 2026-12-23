@@ -145,6 +145,7 @@ internal class ServerDraftSynchronizer(
                                                     mentions = remote.mentions,
                                                     attachments = attachments,
                                                     structuredParts = remote.structuredParts,
+                                                    visualization = remote.visualization,
                                                     feedbackBlocks = remote.feedbackBlocks,
                                                     textGaps = remote.textGaps,
                                                 )),
@@ -252,6 +253,7 @@ internal class ServerDraftSynchronizer(
                                     break
                                 } else if (
                                     draft.structuredParts != null ||
+                                        draft.visualization != null ||
                                         draft.mentions.isNotEmpty() ||
                                         draft.hasFeedback ||
                                         attachments.any { it.voice }

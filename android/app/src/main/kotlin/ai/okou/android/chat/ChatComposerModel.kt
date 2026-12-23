@@ -243,6 +243,11 @@ class ChatComposerModel(
     internal fun edit(target: ComposerTarget, text: String, mentions: List<ComposerInlineMention>) =
         owner.edit(connection, target, text, mentions)
 
+    internal fun editVisualization(
+        target: ComposerTarget,
+        change: (VisualizationSelection) -> VisualizationSelection,
+    ) = owner.editVisualization(connection, target, change)
+
     internal fun addFeedback(
         target: ComposerTarget,
         selection: ComposerFeedbackSelection,

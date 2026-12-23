@@ -7,6 +7,9 @@ package ai.okou.android.chat
 internal class FollowUpDraft(private val origin: String) {
     private val inputs = mutableSetOf<DraftInput>()
     private var keepInNewChat = false
+    var visualizationEdited = false
+        private set
+
     var destination: ComposerTarget? = null
         private set
 
@@ -20,6 +23,11 @@ internal class FollowUpDraft(private val origin: String) {
 
     fun editedFrom(source: String) {
         if (source != origin) keepInNewChat = true
+    }
+
+    fun visualizationEditedFrom(source: String) {
+        editedFrom(source)
+        visualizationEdited = true
     }
 
     fun attached(input: DraftInput) {

@@ -25,6 +25,7 @@ data class EditableComposerDraft(
     val textGaps: List<ComposerTextGap> = emptyList(),
     val sync: JsonObject? = null,
     val resetAfterSend: Boolean = false,
+    val visualization: VisualizationSelection? = null,
 )
 
 internal fun EditableComposerDraft.editedText(
@@ -44,22 +45,27 @@ internal val EditableComposerDraft.hasContent: Boolean
         !text.isBlankWebDraft() ||
             mentions.isNotEmpty() ||
             attachments.isNotEmpty() ||
+            visualization != null ||
             hasFeedback ||
             hasStructuredContent
 
 internal fun EditableComposerDraft.messageParts(
     files: List<ChatAttachmentReference> = attachments.mapNotNull { it.reference },
-) =
-    if (hasFeedback) {
-        feedbackDraftParts(
-            feedbackBlocks = feedbackBlocks,
-            textGaps = normalizedTextGaps(),
-            attachments = files,
-            trimForSend = false,
-        )
-    } else {
-        composerMessageParts(text, mentions, files, structuredParts)
-    }
+    trimForSend: Boolean = false,
+): List<JsonObject> {
+    val parts =
+        if (hasFeedback) {
+            feedbackDraftParts(
+                feedbackBlocks = feedbackBlocks,
+                textGaps = normalizedTextGaps(),
+                attachments = files,
+                trimForSend = trimForSend,
+            )
+        } else {
+            composerMessageParts(text, mentions, files, structuredParts)
+        }
+    return if (visualization == null) parts else listOf(visualization.part()) + parts
+}
 
 internal val EditableComposerDraft.hasStructuredContent: Boolean
     get() =
@@ -75,6 +81,7 @@ internal data class EditableDraftContent(
     val mentions: List<ComposerInlineMention> = emptyList(),
     val feedbackBlocks: List<ComposerFeedbackBlock> = emptyList(),
     val textGaps: List<ComposerTextGap> = emptyList(),
+    val visualization: VisualizationSelection? = null,
 ) {
     val hasContent: Boolean
         get() =
@@ -82,6 +89,7 @@ internal data class EditableDraftContent(
                 mentions.isNotEmpty() ||
                 attachments.isNotEmpty() ||
                 feedbackBlocks.isNotEmpty() ||
+                visualization != null ||
                 structuredParts != null
 }
 
@@ -113,6 +121,7 @@ private fun hydrateEditableDraftParts(
     files: List<ChatAttachmentReference>,
 ): EditableDraftContent? {
     var fileIndex = 0
+    var visualization: VisualizationSelection? = null
     val voice = mutableListOf<ChatAttachmentReference>()
     val feedbackBlocks = mutableListOf<ComposerFeedbackBlock>()
     val textGaps = mutableListOf<ComposerTextGap>()
@@ -133,6 +142,10 @@ private fun hydrateEditableDraftParts(
 
     for (part in parts) {
         when (part["type"]) {
+            JsonPrimitive("additional_info") -> {
+                if (visualization != null) return null
+                visualization = part.editableVisualization() ?: return null
+            }
             JsonPrimitive("text") -> {
                 if (part.keys != setOf("type", "text")) return null
                 currentText.append(part.stringField("text") ?: return null)
@@ -168,6 +181,7 @@ private fun hydrateEditableDraftParts(
             text = currentText.toString(),
             attachments = files + voice,
             mentions = currentMentions.toList(),
+            visualization = visualization,
         )
     }
     flushGap()
@@ -176,6 +190,7 @@ private fun hydrateEditableDraftParts(
         attachments = files + voice,
         feedbackBlocks = feedbackBlocks.toList(),
         textGaps = textGaps.toList(),
+        visualization = visualization,
     )
 }
 
@@ -353,7 +368,11 @@ internal fun List<JsonObject>.withDraftFiles(
 }
 
 internal fun ComposerDraft.plainText() =
-    editableContent()?.takeIf { it.attachments.isEmpty() && it.feedbackBlocks.isEmpty() }?.text
+    editableContent()
+        ?.takeIf {
+            it.attachments.isEmpty() && it.feedbackBlocks.isEmpty() && it.visualization == null
+        }
+        ?.text
 
 internal fun JsonObject.stringField(key: String) =
     (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -418,8 +437,13 @@ internal fun plainDraftDocument(
     attachments: List<ChatAttachmentReference> = emptyList(),
     structuredParts: List<JsonObject>? = null,
     mentions: List<ComposerInlineMention> = emptyList(),
+): JsonObject =
+    draftDocument(composerMessageParts(text, mentions, attachments, structuredParts), attachments)
+
+internal fun draftDocument(
+    parts: List<JsonObject>,
+    attachments: List<ChatAttachmentReference>,
 ): JsonObject = buildJsonObject {
-    val parts = composerMessageParts(text, mentions, attachments, structuredParts)
     val files = attachments.filterNot { it.voice }
     put(
         "draftUserMessage",
