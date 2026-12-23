@@ -289,7 +289,8 @@ clipboard/drag grants survive slow uploads or cold start).
   `min(292dp, 85%)`, `4:3` single image `<= 180dp` tall, 2-column grid
   `<= 160dp` each for multiple images with `8dp` bottom-start `GIF` badges and
   merged `Animated image` TalkBack state descriptions on animated images,
-  followed by files).
+  followed by files). Use the [sent attachment rules](conversation.md#sent-attachments)
+  from the first pending bubble through delivery and reopening.
 - **Limits & failures:** `512 MiB` per file. Temporary upload errors show
   `Waiting to upload` during bounded retry; exhaustion shows inline `Error`
   `Upload failed · Retry` (or `Choose file again` if unreadable). Disable
@@ -335,6 +336,9 @@ optimistically (`Couldn’t skip the automation.` on failure); stopping a run
 hides inline Stop optimistically (`Couldn’t stop the task.` on failure).
 
 ## Verification
+
+- Check that a local upload stays visible through delivery and that an
+  annotated message only shows the marked copy, including after a retry.
 
 - Verify regular vs. compact composer bounds, IME inset tracking, voice tap and
   hold-to-record circular reveal (including RTL and 60s cap), and quoted

@@ -360,7 +360,7 @@ internal class PackageOpenConfirmationTest : ComposeRuleFixture {
         compose.setOkouContent {
             ChatMessageAttachments(
                 messageId = "msg-1",
-                attachments = listOf(imageAttachment, pdfAttachment),
+                attachments = listOf(imageAttachment.historyBlock(), pdfAttachment.historyBlock()),
                 actions = actions,
                 localFiles = mapOf(pdfAttachment.id to localPdf),
             )
