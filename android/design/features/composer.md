@@ -385,17 +385,33 @@ unavailable`. If a full row cannot fit above the composer, open the
 Keep its device ID and name snapshot through editing, saved drafts, sends and
 failed-send recovery. Reuse inline mention styling and deletion. Preserve
 existing text, references, quotes, files and project selection. Opening the
-composer neither sends a message nor grants access. Computer references enter
-from device detail and do not expand the suggestion list.
+composer neither sends a message nor grants access.
 
-Mutually exclusive with `/`; triggers on a single caret in an ASCII `@` token
-at start or after whitespace (ignoring emails and full-width `＠`). Searches
-loaded Projects and non-hidden titled Chats (prefix before substring, up to 3
-per type filling unused slots up to 6 total, Projects before Chats per tier) in
-the shared popup (`20dp` `folder`, `message-square` or `monitor` icon, `labelLarge` title,
-full-screen sheet fallback when tight).
+Trigger on a single caret inside an ASCII `@` token at the start or after
+whitespace (ignoring emails and full-width `＠`). Show either `@` or `/`
+suggestions in the shared popup, using the full-screen picker when tight.
+Show a `20dp` symbol, localized type and `bodyLarge` title. Include the
+source chat title when available for an artifact. Announce each result as
+one action.
 
-Keep the bound `@Title` token in the draft. Show the shared
+- Rank prefixes before substrings. Within each tier keep Projects, chats,
+  computers and artifacts in that order. Loaded Projects and visible titled
+  chats share six places, reserving three per type and filling unused places.
+  Add up to three computers and three artifacts.
+- Offer linked computers the member can see, including shared and offline
+  computers. Offer the member’s whole artifacts from visible chats in the
+  current Project. New Chat uses the selected Project. Outside Projects or
+  before a Project has a chat, omit artifacts. Quoting selected text from an
+  artifact remains a separate action.
+- Load each directory on demand. Keep other matches usable while loading or
+  if a directory is unavailable. Search larger artifact lists after a pause
+  in typing. Clear obsolete results on access, workspace or destination
+  changes. Arrow keys highlight a result. Enter or a tap inserts that exact
+  item at the active query, preserving focus and surrounding text. Choosing
+  a result never sends a message, runs a command or grants access.
+
+Keep the bound `@Title` token in the draft, or the title alone for an
+artifact. Show the shared
 [inline reference](../shared/foundations.md#inline-references) in its place,
 including in text between quotes and notes below them. Use the same
 [symbols and types as the sent message](conversation.md#structured-feedback-and-inline-references).
@@ -516,6 +532,12 @@ send position in the [composer](#input-layout) (`Couldn’t stop the task.` on
 failure).
 
 ## Verification
+
+- Pick same-name computers and artifacts in New Chat, a reply, a quote note
+  and between quotes. Check keyboard selection and compact search, an empty
+  result, a delayed result after changing Projects, revoked access, and
+  a replacement with the same title. Verify the chosen identity on reopen,
+  remote refresh, rejection and retry.
 
 - Check chart-only, multiple charts, edit, clear, switching and reopen.
   Verify no shared draft write for choices alone and no choices in body

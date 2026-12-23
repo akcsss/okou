@@ -762,15 +762,24 @@ internal fun ChatComposerField(
             if (current.mentionToken() != token) null
             else current.content.insertMention(token, item)
         }
-    val mentionSource = if (mentionOpen) currentComposerMentionSource(model) else null
     val mentionQuery = mentionToken?.query.orEmpty()
+    val mentionDestination = entry.mentionDestination(target)
+    val mentionChoices =
+        if (mentionOpen)
+            key(activeController) {
+                currentComposerMentionSource(model, target, mentionDestination, mentionQuery)
+            }
+        else null
+    val mentionSource = mentionChoices?.source
     val mentionCandidates =
         remember(mentionSource, mentionQuery) {
             mentionSource?.candidates(mentionQuery).orEmpty()
         }
     val mentionPosition = if (mentionOpen) remember { LazyListState() } else null
     var highlightedMention by
-        remember(target.key, mentionToken) { mutableStateOf<ComposerMentionTarget?>(null) }
+        remember(activeController, mentionDestination, mentionToken) {
+            mutableStateOf<ComposerMentionTarget?>(null)
+        }
     if (suggestionOpen && inputMode.inputMode == InputMode.Touch) {
         LaunchedEffect(Unit) {
             highlightedWorkflow = null
@@ -1359,7 +1368,7 @@ internal fun ChatComposerField(
                         dismissSuggestions()
                         return true
                     }
-                    if (mentionOpen && mentionPosition != null) {
+                    if (mentionOpen && mentionPosition != null && mentionChoices != null) {
                         val index = mentionCandidates.indexOfFirst {
                             it.target == highlightedMention
                         }
@@ -1367,7 +1376,8 @@ internal fun ChatComposerField(
                             Key.Enter,
                             Key.NumPadEnter -> {
                                 val item = mentionCandidates.getOrNull(index) ?: return false
-                                chooseMention(item.target, mentionToken)
+                                if (mentionChoices.accepts(item.target))
+                                    chooseMention(item.target, mentionToken)
                             }
                             Key.DirectionDown,
                             Key.DirectionUp -> {
@@ -1829,7 +1839,9 @@ internal fun ChatComposerField(
                                         focusableRows = false,
                                         interactive = interactive,
                                     ) {
-                                        chooseMention(it, suggestion.token)
+                                        if (mentionChoices != null && mentionChoices.accepts(it)) {
+                                            chooseMention(it, suggestion.token)
+                                        }
                                     }
                             }
                         }
@@ -1875,7 +1887,7 @@ internal fun ChatComposerField(
                     onFeedbackInOverlay = onOptionsFeedbackInOverlay,
                     dismiss = ::closePicker,
                 ) { picker ->
-                    ComposerMentionPickerContent(model, picker) {
+                    ComposerMentionPickerContent(model, target, mentionDestination, picker) {
                         chooseMention(it, mentionVisit.token)
                         closePicker()
                     }

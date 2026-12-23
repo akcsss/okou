@@ -17,7 +17,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 sealed interface ComposerMentionTarget {
     val title: String
 
-    /** Only these references are offered by the local @ picker. */
+    /** Only these references are offered by the @ picker. */
     @Serializable sealed interface Suggestion : ComposerMentionTarget
 
     @Serializable
@@ -29,7 +29,7 @@ sealed interface ComposerMentionTarget {
 
     @Serializable
     @SerialName("remote_device")
-    data class Computer(val deviceId: String, val nameSnapshot: String) : ComposerMentionTarget {
+    data class Computer(val deviceId: String, val nameSnapshot: String) : Suggestion {
         override val title: String
             get() = nameSnapshot
     }
@@ -43,7 +43,7 @@ sealed interface ComposerMentionTarget {
 
     @Serializable
     @SerialName("artifact")
-    data class Artifact(val artifactId: String, val titleSnapshot: String) : ComposerMentionTarget {
+    data class Artifact(val artifactId: String, val titleSnapshot: String) : Suggestion {
         override val title: String
             get() = titleSnapshot
     }
@@ -351,7 +351,8 @@ internal fun composerPromptText(text: String, mentions: List<ComposerInlineMenti
                 is ComposerMentionTarget.WorkspaceFile -> append("@${target.path}")
                 is ComposerMentionTarget.WorkspaceSkill -> append("/${target.name}")
                 is ComposerMentionTarget.Computer -> append(target.displayToken())
-                is ComposerMentionTarget.Suggestion -> {
+                is ComposerMentionTarget.Chat,
+                is ComposerMentionTarget.Project -> {
                     append('[')
                     for (character in target.title) {
                         if (character in "\\[]") append('\\')

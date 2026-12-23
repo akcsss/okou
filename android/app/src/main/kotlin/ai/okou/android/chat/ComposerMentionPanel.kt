@@ -2,7 +2,6 @@ package ai.okou.android.chat
 
 import ai.okou.android.OkouTypography
 import ai.okou.android.R
-import ai.okou.android.core.ui.R as UiR
 import ai.okou.android.designsystem.foundations.LocalOkouColors
 import ai.okou.android.designsystem.foundations.OkouControl
 import ai.okou.android.designsystem.foundations.OkouIconSize
@@ -13,6 +12,7 @@ import ai.okou.android.settingsRowRipple
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -55,15 +55,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** iOS `OkouSuggestionRow`: a body line with 8 dp above and below, at least a touch target. */
+/** Make room for at least one title line and the resource type before opening the popup. */
 @Composable
 private fun mentionRowHeight() =
     with(LocalDensity.current) {
         maxOf(
             OkouControl.minimumTarget,
-            OkouTypography.bodyLarge.lineHeight.toDp() + OkouSpace.sm * 2,
+            OkouTypography.bodyLarge.lineHeight.toDp() +
+                OkouTypography.bodySmall.lineHeight.toDp() +
+                OkouSpace.sm * 2,
         )
     }
 
@@ -72,25 +73,23 @@ internal fun mentionPanelHeight(anchor: IntRect, appBarHeight: Dp): Int? =
     composerSuggestionPanelHeight(anchor, appBarHeight, mentionRowHeight())
 
 @Composable
-internal fun currentComposerMentionSource(model: ChatComposerModel): ComposerMentionSource {
-    val source = checkNotNull(model.mentionSource)
-    val initial = remember(model) { source.current() }
-    return source.changes.collectAsStateWithLifecycle(initialValue = initial).value
-}
-
-@Composable
 internal fun ComposerMentionPickerContent(
     model: ChatComposerModel,
+    target: ComposerTarget,
+    destination: MentionDestination,
     picker: ComposerSuggestionPickerState,
     select: (ComposerMentionTarget) -> Unit,
 ) {
-    val source = currentComposerMentionSource(model)
     val query = picker.committedQuery.trim()
-    val displayed =
-        key(picker, query) {
-            retainSearchResultsWhileComposing(source, picker.hasPendingInput)
+    val choices = currentComposerMentionSource(model, target, destination, query)
+    val source = choices.source
+    val current = remember(source, query) { source.candidates(query) }
+    val candidates =
+        key(model, target, destination, picker, query) {
+            retainSearchResultsWhileComposing(current, picker.hasPendingInput).filter {
+                it in current
+            }
         }
-    val candidates = remember(displayed, query) { displayed.candidates(query) }
     ComposerSuggestionPickerLayout(
         picker,
         stringResource(R.string.composer_mention_search),
@@ -98,12 +97,12 @@ internal fun ComposerMentionPickerContent(
         mentionRowHeight(),
     ) {
         ComposerMentionRows(
-            displayed,
+            source,
             candidates,
             picker.position,
             null,
             focusableRows = true,
-            select = select,
+            select = { if (choices.accepts(it)) select(it) },
         )
     }
 }
@@ -118,21 +117,14 @@ internal fun ComposerMentionRows(
     interactive: Boolean = true,
     select: (ComposerMentionTarget) -> Unit,
 ) {
-    if (candidates.isEmpty()) {
-        val label =
-            if (source.isEmpty) R.string.composer_mention_empty
-            else R.string.composer_mention_no_match
-        // iOS: "No matching chats" in subheadline, muted, with 16 dp around it.
-        Text(
-            stringResource(label),
-            Modifier.fillMaxWidth().padding(OkouSpace.lg).semantics {
-                liveRegion = LiveRegionMode.Polite
-            },
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        return
-    }
+    val status =
+        when {
+            source.loading -> R.string.composer_mention_loading
+            source.unavailable -> R.string.composer_mention_unavailable
+            candidates.isNotEmpty() -> null
+            source.isEmpty -> R.string.composer_mention_empty
+            else -> R.string.composer_mention_no_match
+        }
     LazyColumn(Modifier.fillMaxWidth(), state = position) {
         items(
             candidates,
@@ -140,10 +132,24 @@ internal fun ComposerMentionRows(
                 when (val target = it.target) {
                     is ComposerMentionTarget.Chat -> "chat:${target.threadId}"
                     is ComposerMentionTarget.Project -> "project:${target.projectId}"
+                    is ComposerMentionTarget.Computer -> "computer:${target.deviceId}"
+                    is ComposerMentionTarget.Artifact -> "artifact:${target.artifactId}"
                 }
             },
         ) { item ->
             MentionRow(item, item.target == highlighted, focusableRows, interactive, select)
+        }
+        if (status != null) {
+            item {
+                Text(
+                    stringResource(status),
+                    Modifier.fillMaxWidth().padding(OkouSpace.lg).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }
@@ -157,14 +163,17 @@ private fun MentionRow(
     select: (ComposerMentionTarget) -> Unit,
 ) {
     val target = candidate.target
+    val kind = target.kind
+    val type = stringResource(kind.label)
+    val detail = candidate.sourceChat?.takeIf { it.isNotBlank() }?.let { "$type · $it" } ?: type
     val description =
-        stringResource(
-            when (target) {
-                is ComposerMentionTarget.Project -> R.string.composer_mention_project_item
-                is ComposerMentionTarget.Chat -> R.string.composer_mention_chat_item
-            },
-            target.title,
-        )
+        when (target) {
+            is ComposerMentionTarget.Project ->
+                stringResource(R.string.composer_mention_project_item, target.title)
+            is ComposerMentionTarget.Chat ->
+                stringResource(R.string.composer_mention_chat_item, target.title)
+            else -> stringResource(R.string.composer_mention_resource_item, target.title, detail)
+        }
     val colors = MaterialTheme.colorScheme
     val tokens = LocalOkouColors.current.tokens
     // iOS highlights a candidate with a `state-selected` fill at the control radius, inset 6 dp
@@ -211,25 +220,27 @@ private fun MentionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(OkouSpace.sm),
     ) {
-        // Android also offers projects here; a quiet glyph tells them apart.
         Icon(
-            painterResource(
-                when (target) {
-                    is ComposerMentionTarget.Project -> UiR.drawable.okou_ic_folder
-                    is ComposerMentionTarget.Chat -> UiR.drawable.okou_ic_chat_bubble
-                },
-            ),
+            painterResource(kind.icon),
             contentDescription = null,
             modifier = Modifier.size(OkouIconSize.standard),
             tint = colors.onSurfaceVariant,
         )
-        Text(
-            title,
-            Modifier.clearAndSetSemantics {},
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.clearAndSetSemantics {}) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

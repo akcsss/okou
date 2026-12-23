@@ -17,6 +17,7 @@ import ai.okou.android.chat.ChatListFilter
 import ai.okou.android.chat.ChatListModel
 import ai.okou.android.chat.ChatUpdatesModel
 import ai.okou.android.chat.ComposerJournalStore
+import ai.okou.android.chat.ComposerMentions
 import ai.okou.android.chat.ConversationActionCards
 import ai.okou.android.chat.ConversationHistoryModel
 import ai.okou.android.chat.ConversationSharingModel
@@ -27,7 +28,6 @@ import ai.okou.android.chat.RunControlsModel
 import ai.okou.android.chat.SearchRecentChatsStore
 import ai.okou.android.chat.WorkspaceNamePresentation
 import ai.okou.android.chat.WorkspaceSearchModel
-import ai.okou.android.chat.composerMentions
 import ai.okou.android.chat.composerSendActions
 import ai.okou.android.chat.reconcileWorkspaceProjectChildren
 import ai.okou.android.connectors.ConnectorModel
@@ -1157,7 +1157,15 @@ class SessionModel(
                             history,
                             sendActions = chats.composerSendActions(),
                             onMessageAccepted = { mutableMessageAccepted.tryEmit(Unit) },
-                            mentionSource = chats.composerMentions(),
+                            mentionSource =
+                                ComposerMentions(
+                                    chats.uiState,
+                                    owner.remoteDeviceDirectory,
+                                    owner.artifacts,
+                                    entries.realtime.changes,
+                                    authorized = { current(ticket, snapshot) },
+                                    sessionFailure = { workspaceFailure(ticket, snapshot, it) },
+                                ),
                             workflowCatalog = entries.workflows?.repository,
                         )
                         .also { model ->

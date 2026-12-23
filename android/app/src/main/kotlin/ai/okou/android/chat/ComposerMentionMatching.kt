@@ -55,9 +55,14 @@ internal fun activeMentionToken(
 internal data class ComposerMentionSource(
     val projects: List<ComposerMentionTarget.Project> = emptyList(),
     val chats: List<ComposerMentionTarget.Chat> = emptyList(),
+    val computers: List<ComposerMentionTarget.Computer> = emptyList(),
+    val artifacts: List<ComposerMentionTarget.Artifact> = emptyList(),
+    val sourceChats: Map<String, String?> = emptyMap(),
+    val loading: Boolean = false,
+    val unavailable: Boolean = false,
 ) {
     val isEmpty: Boolean
-        get() = projects.isEmpty() && chats.isEmpty()
+        get() = projects.isEmpty() && chats.isEmpty() && computers.isEmpty() && artifacts.isEmpty()
 
     fun candidates(query: String): List<MentionCandidate> {
         val needle = query.lowercase()
@@ -67,7 +72,13 @@ internal data class ComposerMentionSource(
         val chatMatches = chats.rankMentions(needle, chatLimit)
         val projectLimit =
             MAX_MENTION_SUGGESTIONS - minOf(chatMatches.size, RESERVED_MENTIONS_PER_TYPE)
-        return (projectMatches.take(projectLimit) + chatMatches).sortedBy { it.position != 0 }
+        val computerMatches = computers.rankMentions(needle, RESERVED_MENTIONS_PER_TYPE)
+        val artifactMatches =
+            artifacts.rankMentions(needle, RESERVED_MENTIONS_PER_TYPE) {
+                sourceChats[it.artifactId]
+            }
+        return (projectMatches.take(projectLimit) + chatMatches + computerMatches + artifactMatches)
+            .sortedBy { it.position != 0 }
     }
 }
 
@@ -93,11 +104,13 @@ internal data class MentionCandidate(
     val target: ComposerMentionTarget.Suggestion,
     val position: Int,
     val match: IntRange?,
+    val sourceChat: String? = null,
 )
 
-private fun List<ComposerMentionTarget.Suggestion>.rankMentions(
+private fun <T : ComposerMentionTarget.Suggestion> List<T>.rankMentions(
     needle: String,
     limit: Int,
+    sourceChat: (T) -> String? = { null },
 ): List<MentionCandidate> {
     val prefix = mutableListOf<MentionCandidate>()
     val inner = mutableListOf<MentionCandidate>()
@@ -109,7 +122,7 @@ private fun List<ComposerMentionTarget.Suggestion>.rankMentions(
             if (needle.isNotEmpty() && title.length == target.title.length)
                 position until position + needle.length
             else null
-        val candidate = MentionCandidate(target, position, match)
+        val candidate = MentionCandidate(target, position, match, sourceChat(target))
         if (position == 0) {
             prefix += candidate
             if (prefix.size == limit) break

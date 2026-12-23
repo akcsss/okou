@@ -118,6 +118,10 @@ no transcript notice.
   (`slideshow`), workspace `File` (`description`) or `Folder` (`folder_open`)
   with the full path, and `Skill` (`extension`) with its slash name.
   Match the editor’s `PrimaryContainer` fill and `OnPrimaryContainer` symbol and text.
+  Keep the selected computer name or whole artifact title from the message
+  through sending, retry and reload, including when a quote note contains the
+  reference. A whole artifact stays distinct from a file attachment and a
+  quoted passage, even with the same name.
   Leave line spacing and adjacent prose clear when a long label wraps. Keep
   the editor’s normal line breaking so a short label can move with its symbol.
   Keep references read-only and visible on their own. Keep originating turns
