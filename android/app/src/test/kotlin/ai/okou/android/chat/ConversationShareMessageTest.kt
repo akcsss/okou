@@ -453,7 +453,7 @@ internal class ConversationShareMessageTest : ContentComposeFixture() {
                     artifact,
                     textBlock("Check "),
                     referenceBlock("checklist.md", HistoryInlineReference.Artifact(CHAT_PERSONAL)),
-                    textBlock(" first."),
+                    textBlock(" at https://example.org."),
                 ),
                 feedbackBlock(
                     "Confirm rollback owner.",
@@ -487,12 +487,15 @@ internal class ConversationShareMessageTest : ContentComposeFixture() {
                 palette.onSurfaceVariant,
                 useUnmergedTree = true,
             )
+            val label = "Check Artifact checklist.md at https://example.org."
             assertStyledText(
-                "Check Artifact checklist.md first.",
+                label,
                 type.bodyLarge.fontSize,
                 palette.onSurface,
                 useUnmergedTree = true,
             )
+            val note = compose.onNodeWithText(label, useUnmergedTree = true).textLayoutResult().layoutInput.text
+            assertTrue(note.getLinkAnnotations(0, note.length).isEmpty())
             compose
                 .onNodeWithText("Assign to Computer Mac", useUnmergedTree = true)
                 .assertIsDisplayed()

@@ -166,6 +166,7 @@ internal fun ConversationRoute(
     onBrowserUnavailable: ((String) -> Unit)? = null,
     onCopyFeedback: ((CopyFeedbackNotice) -> Unit)? = null,
     canOpenTriggerLink: (ConversationLink) -> Boolean = { true },
+    canOpenUserReference: (HistoryInlineReference) -> Boolean = { false },
     onLinkFocusRestored: () -> Unit = {},
     linkFocusKey: String? = null,
     onLinkUnavailable: ((confirmed: Boolean) -> Unit)? = null,
@@ -1084,6 +1085,23 @@ internal fun ConversationRoute(
                     if (!destinationResumed || (returnMessage != null && !readingReady)) {
                         artifactActions?.copy(restoreKey = null)
                     } else artifactActions
+                val userActions =
+                    if (
+                        links != null &&
+                            onLink != null &&
+                            thread != null &&
+                            !missing &&
+                            remoteAccessVerified &&
+                            shareVisit == null &&
+                            shareReplyId == null
+                    ) {
+                        UserMessageActions(
+                            rowActionContext,
+                            links,
+                            visibleArtifacts,
+                            canOpenUserReference,
+                        )
+                    } else null
                 if (
                     destinationResumed &&
                         codeReading != null &&
@@ -1530,6 +1548,7 @@ internal fun ConversationRoute(
                                                                     },
                                                             findHighlight = highlight,
                                                             links = links,
+                                                            userActions = userActions,
                                                             code = code,
                                                             actionContext = rowActionContext,
                                                             avatarPlayback =
