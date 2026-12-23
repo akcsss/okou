@@ -175,7 +175,7 @@ internal class ConversationShareRootTest : ArtifactCatalogRootTestFixture() {
             ),
         )
         openConversation()
-        assertShown("@$path", "Use /review")
+        assertShown("File @$path", "Use Skill /review")
         val warning = text(str(R.string.conversation_share_incomplete))
         fun checkPreview() {
             awaitText("Who can view")
@@ -183,8 +183,8 @@ internal class ConversationShareRootTest : ArtifactCatalogRootTestFixture() {
             if (unsupportedNote) warning.assertIsDisplayed() else warning.assertDoesNotExist()
             assertPreviewMessages(
                 str(R.string.conversation_share_snapshot_hint),
-                "@$path",
-                "Use /review",
+                "File @$path",
+                "Use Skill /review",
             )
             listOf("internal/SKILL.md", "hidden").forEach {
                 text(it, substring = true).assertDoesNotExist()

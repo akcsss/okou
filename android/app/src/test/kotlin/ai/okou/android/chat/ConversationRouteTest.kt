@@ -196,7 +196,7 @@ internal class ConversationRouteTest : ConversationRouteTestFixture() {
         val shown =
             listOf(
                 reply,
-                "$authored$referenceTitle",
+                "${authored}Chat $referenceTitle",
                 file,
                 mcpPrompt,
                 str(R.string.history_unsupported),
