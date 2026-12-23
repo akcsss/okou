@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -494,7 +495,12 @@ internal class ConversationShareMessageTest : ContentComposeFixture() {
                 palette.onSurface,
                 useUnmergedTree = true,
             )
-            val note = compose.onNodeWithText(label, useUnmergedTree = true).textLayoutResult().layoutInput.text
+            val note =
+                compose
+                    .onNodeWithText(label, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.Text]
+                    .first()
             assertTrue(note.getLinkAnnotations(0, note.length).isEmpty())
             compose
                 .onNodeWithText("Assign to Computer Mac", useUnmergedTree = true)
