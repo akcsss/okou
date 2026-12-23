@@ -6,20 +6,23 @@ import ai.okou.android.CHAT_PERSONAL
 import ai.okou.android.CHAT_PROJECT
 import ai.okou.android.ComposerApiFixture
 import ai.okou.android.TestOkouApplication
-import ai.okou.android.api.ApiFailure
+import ai.okou.android.advanceAndRun
+import ai.okou.android.api.expectFailure
+import ai.okou.android.api.httpError
 import ai.okou.android.auth.WorkspaceIdentity
 import ai.okou.android.auth.workspaceStorageKey
 import ai.okou.android.cancelAndJoinFixtureJobs
+import ai.okou.android.completeOnExit
 import ai.okou.android.runAllCleanups
+import ai.okou.android.runStep
+import ai.okou.android.testModel
+import ai.okou.android.withTestMain
 import ai.okou.android.workflows.ComposerWorkflow
 import ai.okou.android.workflows.ComposerWorkflowService
 import ai.okou.android.workflows.ComposerWorkflowSnapshot
 import ai.okou.android.workflows.WorkflowRepository
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
@@ -27,7 +30,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -38,10 +40,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -77,15 +77,9 @@ class ComposerJournalRecoveryTest {
             service: ChatComposerService? = api.service,
         ): ChatComposerModel {
             val owner = ViewModelStore()
-            val vm =
-                ViewModelProvider(
-                    owner,
-                    viewModelFactory {
-                        initializer {
-                            ChatComposerModel(service, store, identity, { true }, {}, {})
-                        }
-                    },
-                )[ChatComposerModel::class.java]
+            val vm = owner.testModel {
+                ChatComposerModel(service, store, identity, { true }, {}, {})
+            }
             owners[owner] = vm.viewModelScope.coroutineContext.job
             return vm
         }
@@ -144,16 +138,13 @@ class ComposerJournalRecoveryTest {
 
     private fun check(action: suspend TestScope.(Fixture) -> Unit) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(dispatcher)
-        try {
+        withTestMain(dispatcher) {
             val fixture = Fixture(temporary.newFolder(), dispatcher)
             try {
                 action(fixture)
             } finally {
                 fixture.close()
             }
-        } finally {
-            Dispatchers.resetMain()
         }
     }
 
@@ -193,19 +184,16 @@ class ComposerJournalRecoveryTest {
         advanceTimeBy(200)
         assertFalse(file.exists())
         assertEquals("ab", model.entry().text)
-        advanceTimeBy(50)
-        runCurrent()
+        advanceAndRun(50)
         assertEquals("ab", savedText())
 
         // A write-only staging file can be replaced but cannot be decoded on the commit path.
         val staging = File(file.path + ".new")
         assertTrue(staging.createNewFile())
         assertTrue(staging.setReadable(false, false))
-        model.edit(target, "abc")
-        runCurrent()
+        runStep { model.edit(target, "abc") }
         assertEquals("ab", savedText())
-        f.store.flush()
-        runCurrent()
+        runStep { f.store.flush() }
         assertEquals(ComposerPersistence.Durable, model.uiState.value.persistence)
         assertTrue(file.setReadable(true))
         assertEquals("abc", savedText())
@@ -244,9 +232,7 @@ class ComposerJournalRecoveryTest {
         backup.writeText(Json.encodeToString(original))
         assertEquals(original, f.journal())
         assertTrue(file.mkdir())
-        assertTrue(
-            runCatching { f.store.persist(id, updated).await() }.exceptionOrNull() is IOException,
-        )
+        expectFailure<IOException> { f.store.persist(id, updated).await() }
         assertTrue(backup.exists())
         assertFalse(f.store.load(id).durable)
         assertTrue(file.delete())
@@ -353,11 +339,9 @@ class ComposerJournalRecoveryTest {
         }
         block()
         try {
-            model.edit(target, "Recoverable local write")
-            runCurrent()
+            runStep { model.edit(target, "Recoverable local write") }
             assertEquals(ComposerPersistence.Pending, model.uiState.value.persistence)
-            advanceTimeBy(3_000)
-            runCurrent()
+            advanceAndRun(3_000)
             assertEquals(ComposerPersistence.Pending, model.uiState.value.persistence)
             restore()
             advanceTimeBy(3_000)
@@ -457,8 +441,7 @@ class ComposerJournalRecoveryTest {
             assertTrue(label, checkNotNull(failed.journal).entries.isEmpty())
             assertTrue(label, failed.journal.drafts.isEmpty())
             assertFalse(label, failed.canSend(dest))
-            model.observe(dest)
-            runCurrent()
+            runStep { model.observe(dest) }
             assertEquals(label, broken, f.file().readText())
             assertEquals(label, expectedPosts, f.posts())
 
@@ -493,8 +476,7 @@ class ComposerJournalRecoveryTest {
             assertFalse("$other", state.canSend(target))
         }
         f.releaseSend.countDown()
-        model.observe(target)
-        runCurrent()
+        runStep { model.observe(target) }
         assertEquals(1, f.posts())
         assertEquals("Newer draft **kept**", model.entry().text)
         assertNull(model.entry().pending)
@@ -673,8 +655,7 @@ class ComposerJournalRecoveryTest {
                     ComposerWorkflowSnapshot(listOf(reviewWorkflow), listOf(reviewWorkflow.id)),
                     catalog.state.value.snapshot,
                 )
-                catalog.accepted("/release-check")
-                runCurrent()
+                runStep { catalog.accepted("/release-check") }
             } finally {
                 refreshResponse.complete(listOf(reviewWorkflow, releaseWorkflow))
             }
@@ -693,7 +674,7 @@ class ComposerJournalRecoveryTest {
         val failingWrite =
             WorkflowService(
                 recent = { confirmed },
-                record = { throw ApiFailure.Http(503, null, null, null) },
+                record = { throw httpError(503) },
             ) {
                 workflows
             }
@@ -717,14 +698,12 @@ class ComposerJournalRecoveryTest {
                 workflows
             }
         withWorkflowCatalog(heldRead, file) { reopened ->
-            try {
+            completeOnExit(refreshResponse) {
                 refreshStarted.await()
                 assertEquals(
                     ComposerWorkflowSnapshot(workflows, confirmed),
                     reopened.state.value.snapshot,
                 )
-            } finally {
-                refreshResponse.complete(Unit)
             }
         }
     }
@@ -745,7 +724,7 @@ class ComposerJournalRecoveryTest {
             val denied = WorkflowService {
                 reads.send(Unit)
                 allowResponse.await()
-                throw ApiFailure.Http(403, null, null, null)
+                throw httpError(403)
             }
             coroutineScope {
                 val reopened =
@@ -804,7 +783,7 @@ class ComposerJournalRecoveryTest {
                 recent = {
                     recentAttempts += testScheduler.currentTime
                     firstAttempt.complete(Unit)
-                    if (recentAttempts.size == 1) throw ApiFailure.Http(503, null, null, null)
+                    if (recentAttempts.size == 1) throw httpError(503)
                     listOf(reviewWorkflow.id)
                 },
                 record = { ids ->
@@ -815,8 +794,7 @@ class ComposerJournalRecoveryTest {
                 listOf(reviewWorkflow, releaseWorkflow)
             }
         withWorkflowCatalog(service) { catalog ->
-            firstAttempt.await()
-            runCurrent()
+            runStep { firstAttempt.await() }
             assertEquals(listOf(0L), recentAttempts)
 
             catalog.accepted("/release-check")
@@ -829,8 +807,7 @@ class ComposerJournalRecoveryTest {
             )
             assertEquals(listOf(listOf(releaseWorkflow.id)), writes)
 
-            advanceTimeBy(6_000L)
-            runCurrent()
+            advanceAndRun(6_000L)
             assertEquals(listOf(0L), recentAttempts)
             assertEquals(listOf(releaseWorkflow.id), catalog.state.value.snapshot?.recent)
         }

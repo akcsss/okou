@@ -16,6 +16,7 @@ import ai.okou.android.chat.HistoryEvent
 import ai.okou.android.chat.ServerDraftTarget
 import ai.okou.android.chat.TextDisposition
 import ai.okou.android.chat.plainText
+import ai.okou.android.completedEventWire
 import ai.okou.android.historyEventWire
 import java.io.RandomAccessFile
 import java.util.UUID
@@ -294,7 +295,7 @@ class ChatComposerApiTest {
                         payload =
                             """{"userMessage":{"version":1,"parts":[{"type":"automation","workflowName":"Release follow-up"}]}}""",
                     ),
-                    historyEventWire(thread = seeded, type = "run.completed", payload = "null"),
+                    completedEventWire(thread = seeded),
                 )
             fixture.chats.setHistoryEvents(seeded, automationRows)
 

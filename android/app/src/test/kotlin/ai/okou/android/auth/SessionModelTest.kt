@@ -17,9 +17,11 @@ import ai.okou.android.TestChatBackend
 import ai.okou.android.TestChatComposerService
 import ai.okou.android.TestChatService
 import ai.okou.android.TestOkouApplication
+import ai.okou.android.advanceAndRun
 import ai.okou.android.api.ApiFailure
 import ai.okou.android.api.RequiredUpdate
 import ai.okou.android.api.WorkspaceTokenProvider
+import ai.okou.android.api.expectFailure
 import ai.okou.android.api.generated.AcceptedInput
 import ai.okou.android.api.generated.ChatArchive
 import ai.okou.android.api.generated.Organization
@@ -27,6 +29,7 @@ import ai.okou.android.api.generated.OrganizationRole
 import ai.okou.android.api.generated.SendRequest
 import ai.okou.android.api.generated.SendRequestVariant1
 import ai.okou.android.api.generated.SendRequestVariant4
+import ai.okou.android.api.httpError
 import ai.okou.android.chat.ApprovedRemoteDevice
 import ai.okou.android.chat.CachedUnread
 import ai.okou.android.chat.ChatCacheStore
@@ -88,14 +91,13 @@ import ai.okou.android.settings.ModelUsageRange
 import ai.okou.android.testAuthenticationState
 import ai.okou.android.testConfirmedChat
 import ai.okou.android.testImageContext
+import ai.okou.android.testModel
 import ai.okou.android.testOrganization
 import ai.okou.android.testPreferences
+import ai.okou.android.withTestMain
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -106,7 +108,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -121,11 +122,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -140,6 +138,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestOkouApplication::class)
 abstract class SessionModelTestFixture {
     @get:Rule val temporary = TemporaryFolder()
 
@@ -269,8 +269,7 @@ abstract class SessionModelTestFixture {
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val main = if (immediateMain) UnconfinedTestDispatcher(testScheduler) else dispatcher
-        Dispatchers.setMain(main)
-        try {
+        withTestMain(main) {
             val store = ViewModelStore()
             var modelScopeJob: Job? = null
             val resources = mutableListOf<Resource>()
@@ -311,32 +310,26 @@ abstract class SessionModelTestFixture {
                             cache.prepareCache(cacheDirectory)
                             preferencesCache.preparePreferences(preferencesDirectory)
                             val registrar = pushRegistrar()
-                            val model =
-                                ViewModelProvider(
-                                    store,
-                                    viewModelFactory {
-                                        initializer {
-                                            SessionModel(
-                                                auth,
-                                                workspaceFactory ?: factory,
-                                                "https://api.okou.ai/",
-                                                cache,
-                                                drafts,
-                                                journal,
-                                                RunControlOwners(),
-                                                preferencesCache,
-                                                expansion,
-                                                defaultModelStore,
-                                                dispatcher,
-                                                updatesRequired = updatesRequired,
-                                                notificationTaps = notificationTaps,
-                                                pushRegistrar = registrar,
-                                                pushForeground = pushForeground,
-                                                defaultWorkspaceName = defaultWorkspaceName,
-                                            )
-                                        }
-                                    },
-                                )[SessionModel::class.java]
+                            val model = store.testModel {
+                                SessionModel(
+                                    auth,
+                                    workspaceFactory ?: factory,
+                                    "https://api.okou.ai/",
+                                    cache,
+                                    drafts,
+                                    journal,
+                                    RunControlOwners(),
+                                    preferencesCache,
+                                    expansion,
+                                    defaultModelStore,
+                                    dispatcher,
+                                    updatesRequired = updatesRequired,
+                                    notificationTaps = notificationTaps,
+                                    pushRegistrar = registrar,
+                                    pushForeground = pushForeground,
+                                    defaultWorkspaceName = defaultWorkspaceName,
+                                )
+                            }
                             modelScopeJob = model.viewModelScope.coroutineContext[Job]
                             block(model, resources)
                         } finally {
@@ -359,8 +352,6 @@ abstract class SessionModelTestFixture {
             } finally {
                 withContext(NonCancellable) { drafts.close() }
             }
-        } finally {
-            Dispatchers.resetMain()
         }
     }
 
@@ -395,19 +386,9 @@ abstract class SessionModelTestFixture {
             )
             .let { if (id != null) it.copy(id = id) else it }
 
-    protected fun httpError(code: Int, retryAfter: Long? = null, errorCode: String? = null) =
-        ApiFailure.Http(code, errorCode, null, retryAfter)
-
-    protected fun TestScope.advance(ms: Long) {
-        advanceTimeBy(ms)
-        runCurrent()
-    }
-
     protected fun SessionModel.readyWorkspace() = requireNotNull(uiState.value.ready)
 }
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestOkouApplication::class)
 class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
     private fun failingComposerService(
         onSend: (SendRequestVariant4) -> Unit = {},
@@ -492,7 +473,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             val recovered = model.readyWorkspace()
             assertEquals(original.identity.sessionId, recovered.identity.sessionId)
             step { recovered.composer.open(target) }
-            advance(6_000)
+            advanceAndRun(6_000)
             val entry = recovered.composer.uiState.value.entry(target)
             assertEquals("Newer draft", entry.text)
             assertNull(entry.pending)
@@ -528,7 +509,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                     model.messageAccepted.collect { acceptedSignals++ }
                 }
             runCurrent()
-            advance(4_000)
+            advanceAndRun(4_000)
             val composer = model.readyWorkspace().composer
             val target = ComposerTarget()
             step { composer.open(target) }
@@ -539,7 +520,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                 composer.send(target)
             }
             assertEquals(0, acceptedSignals)
-            advance(4_000)
+            advanceAndRun(4_000)
             assertEquals(1, acceptedSignals)
             collector.cancel()
         }
@@ -597,8 +578,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                     original.preferences.selectColorTheme(MemberColorTheme.BLUE_HORIZON)
                     runCurrent()
                     assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
-                    model.retry()
-                    runCurrent()
+                    step { model.retry() }
                     val ready = model.readyWorkspace()
                     assertEquals(original.identity, ready.identity)
                     val readyCards =
@@ -713,11 +693,9 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
         PersonalInstructions("org-a", "user-a", content, "2026-12-07T00:00:00Z", "v1")
 
     private fun TestScope.primeInstructions(model: SessionModel, expected: String): ReadyWorkspace {
-        model.foregroundChanged(true)
-        runCurrent()
+        step { model.foregroundChanged(true) }
         return model.readyWorkspace().also { ready ->
-            ready.instructions.open()
-            runCurrent()
+            step { ready.instructions.open() }
             assertEquals(expected, ready.instructions.uiState.value.saved?.content)
             ready.instructions.closePanel()
         }
@@ -733,16 +711,13 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
     ) {
         val reload = CompletableDeferred<PersonalInstructions>()
         setHeld(reload)
-        recover()
-        runCurrent()
+        step { recover() }
         val instructions = model.readyWorkspace().instructions
-        instructions.open()
-        runCurrent()
+        step { instructions.open() }
         assertNull(instructions.uiState.value.saved)
         assertEquals(InstructionsPhase.Loading, instructions.uiState.value.phase)
         if (checkStartedAt) assertNotNull(instructions.uiState.value.initialReadStartedAt)
-        reload.complete(reloaded)
-        runCurrent()
+        step { reload.complete(reloaded) }
         assertEquals(reloaded.content, instructions.uiState.value.saved?.content)
         if (closeAfter) instructions.closePanel()
     }
@@ -765,8 +740,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             // A 401 on an unrelated workspace surface retires the session and evicts the
             // application-scoped PersonalInstructionsDraftStore 10-minute snapshot.
             rejectPreferenceWrite = true
-            ready.preferences.selectColorTheme(MemberColorTheme.BLUE_HORIZON)
-            runCurrent()
+            step { ready.preferences.selectColorTheme(MemberColorTheme.BLUE_HORIZON) }
             assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
 
             rejectPreferenceWrite = false
@@ -851,29 +825,25 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
 
             auth.refreshAction = { throw httpError(503) }
             model.foregroundChanged(false)
-            model.foregroundChanged(true)
-            runCurrent()
+            step { model.foregroundChanged(true) }
             assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
 
             auth.refreshAction = {}
             backend.recoverAuthorization()
             model.foregroundChanged(false)
-            model.foregroundChanged(true)
-            runCurrent()
+            step { model.foregroundChanged(true) }
             val ready = model.readyWorkspace()
             val actions = requireNotNull(ready.actionCards?.remoteDeviceActions)
             assertEquals(original.identity, ready.identity)
             assertNotSame(original.actionCards?.remoteDeviceActions, actions)
 
-            actions.activate(remoteDeviceRequest)
-            runCurrent()
+            step { actions.activate(remoteDeviceRequest) }
 
             assertEquals(
                 RemoteDeviceActionModel.Status.Allowed,
                 actions.currentState(remoteDeviceRequest).status,
             )
-            actions.continueAccess(remoteDeviceRequest)
-            runCurrent()
+            step { actions.continueAccess(remoteDeviceRequest) }
 
             assertEquals(
                 RemoteDeviceActionModel.Status.Allowed,
@@ -905,29 +875,24 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             runCurrent()
             val original = model.readyWorkspace()
             val actions = requireNotNull(original.actionCards?.remoteDeviceActions)
-            actions.activate(remoteDeviceRequest)
-            runCurrent()
-            actions.allow(remoteDeviceRequest)
-            runCurrent()
+            step { actions.activate(remoteDeviceRequest) }
+            step { actions.allow(remoteDeviceRequest) }
             assertEquals(
                 RemoteDeviceActionModel.Status.Approving,
                 actions.currentState(remoteDeviceRequest).status,
             )
 
-            original.preferences.selectColorTheme(MemberColorTheme.BLUE_HORIZON)
-            runCurrent()
+            step { original.preferences.selectColorTheme(MemberColorTheme.BLUE_HORIZON) }
             assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
             assertTrue(resources.single().closed)
             grantResponse.complete(Unit)
             backend.accessAllowed = true
-            model.retry()
-            runCurrent()
+            step { model.retry() }
 
             val ready = model.readyWorkspace()
             val recovered = requireNotNull(ready.actionCards?.remoteDeviceActions)
             assertEquals(original.identity, ready.identity)
-            recovered.activate(remoteDeviceRequest)
-            runCurrent()
+            step { recovered.activate(remoteDeviceRequest) }
             assertEquals(
                 RemoteDeviceActionModel.Status.Allowed,
                 recovered.currentState(remoteDeviceRequest).status,
@@ -947,14 +912,12 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             val original = confirmGrantAndLoseSession(model)
             backend.recoverAuthorization()
             backend.accessAllowed = false
-            auth.setAccess(memberAccess())
-            runCurrent()
+            step { auth.setAccess(memberAccess()) }
 
             val ready = model.readyWorkspace()
             val actions = requireNotNull(ready.actionCards?.remoteDeviceActions)
             assertNotEquals(original.identity.authorizationScope, ready.identity.authorizationScope)
-            actions.activate(remoteDeviceRequest)
-            runCurrent()
+            step { actions.activate(remoteDeviceRequest) }
 
             assertEquals(
                 RemoteDeviceActionModel.Status.Ready,
@@ -968,10 +931,8 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
         runCurrent()
         val ready = model.readyWorkspace()
         val actions = requireNotNull(ready.actionCards?.remoteDeviceActions)
-        actions.activate(remoteDeviceRequest)
-        runCurrent()
-        actions.allow(remoteDeviceRequest)
-        runCurrent()
+        step { actions.activate(remoteDeviceRequest) }
+        step { actions.allow(remoteDeviceRequest) }
         assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
         return ready
     }
@@ -1015,7 +976,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             val eventId = requireNotNull(request.clientEventId)
             sends += eventId
             if (!acceptsFollowup) {
-                throw ApiFailure.Http(401, null, null, null)
+                throw httpError(401)
             }
             return AcceptedInput(requireNotNull(request.threadId))
         }
@@ -1105,14 +1066,12 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                 }
             },
         ) { model, resources ->
-            model.foregroundChanged(true)
-            runCurrent()
+            step { model.foregroundChanged(true) }
             val orgAResource = resources.single()
             assertEquals(1, orgAReads)
             // Initial realtime connect and generic resyncs do not duplicate the startup
             // organization fetch.
-            model.readyWorkspace().updates.foreground(true)
-            runCurrent()
+            step { model.readyWorkspace().updates.foreground(true) }
             orgAResource.realtime.snapshot.value =
                 RealtimeSnapshot(
                     RealtimePhase.Connected,
@@ -1156,8 +1115,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             orgAComputerLimit = 40L
             orgARole = OrganizationRole.MEMBER
             model.foregroundChanged(false)
-            model.foregroundChanged(true)
-            runCurrent()
+            step { model.foregroundChanged(true) }
             assertEquals(4, orgAReads)
             assertEquals(40L, model.readyWorkspace().organization.computerLimit)
             assertEquals(OrganizationRole.MEMBER, model.readyWorkspace().organization.role)
@@ -1174,8 +1132,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             runCurrent()
             assertEquals(5, orgAReads)
 
-            model.chooseWorkspace("org-b", model.uiState.value.generation)
-            runCurrent()
+            step { model.chooseWorkspace("org-b", model.uiState.value.generation) }
             staleRefresh.complete(
                 Organization(
                     id = "org-a",
@@ -1206,10 +1163,8 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             check(auth, configure = { it.update = { awaitCancellation() } }) { model, _ ->
                 runCurrent()
                 rememberWorkspace(model)
-                auth.state.value = snapshot
-                runCurrent()
-                auth.state.value = signedIn
-                runCurrent()
+                step { auth.state.value = snapshot }
+                step { auth.state.value = signedIn }
                 assertWorkspaceMemory(model, retained = false)
             }
         }
@@ -1222,14 +1177,11 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             runCurrent()
             rememberWorkspace(model)
             val signedIn = auth.state.value
-            auth.state.value = signedIn.copy(failed = true)
-            runCurrent()
+            step { auth.state.value = signedIn.copy(failed = true) }
             assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
-            auth.state.value = testAuthenticationState(workspace = "org-b")
-            runCurrent()
+            step { auth.state.value = testAuthenticationState(workspace = "org-b") }
             assertWorkspaceMemory(model, retained = false)
-            auth.state.value = signedIn
-            runCurrent()
+            step { auth.state.value = signedIn }
             assertWorkspaceMemory(model, retained = true)
         }
     }
@@ -1252,28 +1204,23 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             ) { model, _ ->
                 runCurrent()
                 val other = testAuthenticationState(workspace = "org-b")
-                auth.state.value = other
-                runCurrent()
+                step { auth.state.value = other }
                 rememberWorkspace(model)
                 val original = testAuthenticationState()
-                auth.state.value = original
-                runCurrent()
+                step { auth.state.value = original }
                 rememberWorkspace(model)
 
                 deny = true
-                auth.state.value = original.copy(membershipAccess = emptyList())
-                runCurrent()
+                step { auth.state.value = original.copy(membershipAccess = emptyList()) }
                 val temporary = failure is ApiFailure.Http && failure.status == 401
                 assertEquals(
                     if (temporary) SessionStage.Unavailable else SessionStage.AccessRemoved,
                     model.uiState.value.stage,
                 )
                 deny = false
-                auth.state.value = original
-                runCurrent()
+                step { auth.state.value = original }
                 assertWorkspaceMemory(model, retained = temporary)
-                auth.state.value = other
-                runCurrent()
+                step { auth.state.value = other }
                 assertWorkspaceMemory(model, retained = failure !is ApiFailure.Unauthenticated)
             }
         }
@@ -1298,8 +1245,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                     model.uiState.value.stage,
                 )
                 auth.available = memberships
-                auth.state.value = initial
-                runCurrent()
+                step { auth.state.value = initial }
                 assertWorkspaceMemory(model, retained = false)
             }
         }
@@ -1308,8 +1254,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
     private fun TestScope.rememberWorkspace(model: SessionModel) {
         val ready = model.readyWorkspace()
         ready.chats.selectFilter(ChatListFilter.Muted)
-        ready.preferences.selectTimezone("Asia/Tokyo")
-        runCurrent()
+        step { ready.preferences.selectTimezone("Asia/Tokyo") }
         ready.preferences.selectTimezone("Asia/Shanghai")
         assertWorkspaceMemory(model, retained = true)
     }
@@ -1383,8 +1328,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             },
             pushForeground = foreground,
         ) { model, _ ->
-            model.foregroundChanged(true)
-            runCurrent()
+            step { model.foregroundChanged(true) }
             assertEquals(SessionStage.Ready, model.uiState.value.stage)
             assertTrue(foreground.shouldSuppress("user-a", "org-a"))
             assertNotNull(foreground.warmerFor("user-a", "org-a"))
@@ -1400,28 +1344,24 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                 releaseSignOut.await()
                 auth.state.value = signedOut()
             }
-            model.signOut()
-            runCurrent()
+            step { model.signOut() }
             assertTrue(signOutEntered.isCompleted)
             assertTrue(model.uiState.value.signingOut)
             assertFalse(foreground.shouldSuppress("user-a", "org-a"))
             assertNull(foreground.warmerFor("user-a", "org-a"))
 
             model.foregroundChanged(true)
-            registrar.onNewToken("tok-during-signout")
-            runCurrent()
+            step { registrar.onNewToken("tok-during-signout") }
             assertEquals(1, service.registered.size)
 
-            releaseSignOut.complete(Unit)
-            runCurrent()
+            step { releaseSignOut.complete(Unit) }
             assertEquals(SessionStage.SignIn, model.uiState.value.stage)
             assertEquals(listOf("delete:2", "auth-signout"), events)
             assertNull(store.read().confirmed)
 
             // Re-sign in and test rejected Clerk sign-out: registration and foreground
             // suppression recover when the session stays active.
-            auth.state.value = testAuthenticationState("user-b", "sess-b", "org-b")
-            runCurrent()
+            step { auth.state.value = testAuthenticationState("user-b", "sess-b", "org-b") }
             assertEquals("user-b", model.uiState.value.ready?.identity?.userId)
             assertTrue(foreground.shouldSuppress("user-b", "org-b"))
             registrar.syncNow()
@@ -1433,8 +1373,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                 throw ApiFailure.Network(IOException("lost signout delete response"))
             }
             auth.signOutAction = { throw IllegalStateException("clerk signout rejected") }
-            model.signOut()
-            runCurrent()
+            step { model.signOut() }
             assertFalse(model.uiState.value.signingOut)
             assertNotNull(model.uiState.value.entryFailure)
             assertTrue(foreground.shouldSuppress("user-b", "org-b"))
@@ -1458,8 +1397,7 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
             val signOutDeleteRevisions = mutableListOf<Long>()
             service.unregisterAction = { _, req -> signOutDeleteRevisions += req.revision }
             auth.signOutAction = { throw IllegalStateException("keep session for offline check") }
-            model.signOut()
-            runCurrent()
+            step { model.signOut() }
             assertTrue(rotateInFlight.isCompleted)
             assertEquals(listOf(7L), signOutDeleteRevisions)
 
@@ -1472,25 +1410,21 @@ class SessionWorkspaceIntegrationTest : SessionModelTestFixture() {
                 throw ApiFailure.Network(IOException("offline"))
             }
             auth.signOutAction = { auth.state.value = signedOut() }
-            model.signOut()
-            runCurrent()
+            step { model.signOut() }
             assertTrue(hangingDelete.isCompleted)
             assertTrue(model.uiState.value.signingOut)
-            advance(1_500L)
+            advanceAndRun(1_500L)
             assertEquals(SessionStage.SignIn, model.uiState.value.stage)
 
             // A workspace stuck in SessionStage.Unavailable must not suppress foreground banners.
             auth.refreshAction = { throw ApiFailure.IncompatibleResponse() }
-            auth.state.value = testAuthenticationState("user-c", "sess-c", "org-a")
-            runCurrent()
+            step { auth.state.value = testAuthenticationState("user-c", "sess-c", "org-a") }
             assertEquals(SessionStage.Unavailable, model.uiState.value.stage)
             assertFalse(foreground.shouldSuppress("user-c", "org-a"))
         }
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestOkouApplication::class)
 class SessionEntryModelTest : SessionModelTestFixture() {
     private fun checkInitialMembershipFailures(
         failLimit: Int = Int.MAX_VALUE,
@@ -1505,7 +1439,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
         if (signOutAction != null) auth.signOutAction = signOutAction
         check(auth) { model, _ ->
             step { model.foregroundChanged(true) }
-            advance(6_000)
+            advanceAndRun(6_000)
             assertEquals(3, attempts)
             assertTrue(model.state.entryReadFailed)
             block(model, auth) { attempts }
@@ -1615,7 +1549,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
         val taps = NotificationTapInbox().apply { submit(notificationTap(workspaceId = "org-a")) }
         check(auth, notificationTaps = taps) { model, _ ->
             runCurrent()
-            advance(10_000)
+            advanceAndRun(10_000)
             assertEquals(Stage.Unavailable, model.stage)
             assertFalse(model.state.working)
             assertNull(taps.pending.value)
@@ -1668,9 +1602,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
             assertEquals("org-b", model.readyWorkspaceId)
             assertTrue(lease.retired)
             val replacement = checkNotNull(model.workspaceCache)
-            assertTrue(
-                runCatching { lease.saveUnread(unread) }.exceptionOrNull() is CancellationException,
-            )
+            expectFailure<CancellationException> { lease.saveUnread(unread) }
             assertNotEquals(unread, replacement.loadUnread())
         }
     }
@@ -1687,9 +1619,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
             assertTrue(resources.single().closed)
             assertNull(model.workspaceCache)
             assertTrue(lease.retired)
-            assertTrue(
-                runCatching { lease.loadUnread() }.exceptionOrNull() is CancellationException,
-            )
+            expectFailure<CancellationException> { lease.loadUnread() }
         }
     }
 
@@ -1746,9 +1676,9 @@ class SessionEntryModelTest : SessionModelTestFixture() {
         }
         check(auth) { model, _ ->
             fun awaitRetry(delayMs: Long, before: Int) {
-                advance(delayMs - 1)
+                advanceAndRun(delayMs - 1)
                 assertEquals(before, attempts)
-                advance(1)
+                advanceAndRun(1)
                 assertEquals(before + 1, attempts)
             }
             step { model.foregroundChanged(true) }
@@ -1774,7 +1704,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
             attempts ->
             step { model.signOut() }
             assertTrue(model.state.signingOut)
-            advance(6_000)
+            advanceAndRun(6_000)
             assertEquals(3, attempts())
             model.foregroundChanged(false)
             step { signOutResult.completeExceptionally(IllegalStateException("sign-out rejected")) }
@@ -1797,7 +1727,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
         checkInitialMembershipFailures { model, _, attempts ->
             step { model.signOut() }
             assertEquals(Stage.SignIn, model.stage)
-            advance(48_000)
+            advanceAndRun(48_000)
             assertEquals(3, attempts())
         }
 
@@ -1880,7 +1810,7 @@ class SessionEntryModelTest : SessionModelTestFixture() {
             auth,
             configure = { resource ->
                 resource.verifyOrganization = {
-                    if (failOrganization) throw httpError(403, errorCode = "FORBIDDEN")
+                    if (failOrganization) throw httpError(403, "FORBIDDEN")
                     testOrganization(resource.identity.workspaceId)
                 }
             },
@@ -1966,8 +1896,6 @@ class SessionEntryModelTest : SessionModelTestFixture() {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = TestOkouApplication::class)
 class SessionModelTest : SessionModelTestFixture() {
     private inner class SessionRun(
         val scope: TestScope,
@@ -1977,7 +1905,7 @@ class SessionModelTest : SessionModelTestFixture() {
     ) : CoroutineScope by scope {
         fun runCurrent() = scope.runCurrent()
 
-        fun <T> step(action: () -> T): T = scope.step(action)
+        inline fun <T> step(action: () -> T): T = scope.step(action)
 
         fun open(gate: Gate) = scope.open(gate)
     }
@@ -2384,13 +2312,13 @@ class SessionModelTest : SessionModelTestFixture() {
             assertTrue(model.state.working)
             assertEquals(1, organizations)
             assertEquals(0, preferences)
-            advance(999)
+            advanceAndRun(999)
             assertEquals(1, organizations)
-            advance(1)
+            advanceAndRun(1)
             assertEquals(2, organizations)
             assertEquals(1, preferences)
             step { model.foregroundChanged(false) }
-            advance(10_000)
+            advanceAndRun(10_000)
             assertEquals(1, preferences)
             step { model.foregroundChanged(true) }
             assertSame(opened.chats, model.readyWorkspace().chats)
@@ -2546,7 +2474,7 @@ private typealias Gate = CompletableDeferred<Unit>
 
 private fun gate(): Gate = CompletableDeferred()
 
-private fun <T> TestScope.step(action: () -> T): T = action().also { runCurrent() }
+private inline fun <T> TestScope.step(action: () -> T): T = action().also { runCurrent() }
 
 private fun TestScope.open(gate: Gate) {
     val _ = gate.complete(Unit)

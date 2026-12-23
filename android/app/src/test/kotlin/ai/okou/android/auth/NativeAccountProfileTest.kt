@@ -1,5 +1,6 @@
 package ai.okou.android.auth
 
+import ai.okou.android.ActivityComposeFixture
 import ai.okou.android.OkouColorPalette
 import ai.okou.android.OkouTheme
 import ai.okou.android.TestOkouApplication
@@ -8,11 +9,9 @@ import ai.okou.android.dispatchImeInsets
 import ai.okou.android.resolvePalette
 import ai.okou.android.textLayoutResult
 import ai.okou.android.withTestFontScale
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.clerk.api.Clerk
 import com.clerk.api.network.model.client.Client
@@ -25,10 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -86,7 +82,6 @@ class AccountClerkShadow {
         ClerkResult.success(Client(sessions = app.accounts.value))
 }
 
-@RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(
     sdk = [35],
@@ -94,10 +89,9 @@ class AccountClerkShadow {
     application = AccountProfileApplication::class,
     shadows = [AccountClerkShadow::class],
 )
-class NativeAccountProfileTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+internal class NativeAccountProfileTest : ActivityComposeFixture() {
 
-    private fun row(action: String) = compose.onNodeWithTag("clerk.userProfile.row.$action")
+    private fun row(action: String) = tag("clerk.userProfile.row.$action")
 
     @Test
     fun tallProfileKeepsActionsTogetherOnTheSettingsBackground() {
@@ -109,7 +103,7 @@ class NativeAccountProfileTest {
             val security = row("security").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val add = row("addAccount").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val end = row("signOut").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val name = compose.onNodeWithText("Taylor").fetchSemanticsNode().boundsInRoot
+            val name = text("Taylor").fetchSemanticsNode().boundsInRoot
             val pixels = compose.onRoot().captureToImage().toPixelMap()
             val background = resolvePalette(palette, mode).background
             with(compose.density) {
@@ -135,7 +129,7 @@ class NativeAccountProfileTest {
 
     @Test
     @Config(qualifiers = "en-rUS-w320dp-h640dp")
-    fun largeWrappedNameAndSecondAccountKeepAllSessionRowsReachable() {
+    fun largeWrappedNameAndSecondAccountKeepAllSessionRowsReachable() =
         withTestFontScale(2f, recreate = { compose.activityRule.scenario.recreate() }) {
             val app = compose.activity.application as AccountProfileApplication
             val name = "Taylor Morgan Cameron Walker"
@@ -143,21 +137,19 @@ class NativeAccountProfileTest {
             val first = app.accounts.value.first()
             app.accounts.value = listOf(first, first.copy(id = "two"))
             compose.setContent { OkouTheme { NativeAccountProfile {} } }
-            assertTrue(compose.onNodeWithText(name).textLayoutResult().lineCount > 1)
+            assertTrue(text(name).textLayoutResult().lineCount > 1)
             for (id in
                 listOf("manageAccount", "security", "switchAccount", "addAccount", "signOut")) {
                 row(id).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             }
         }
-    }
 
     @Test
     @Config(qualifiers = "en-rUS-w320dp-h640dp")
-    fun profileEditorKeepsTheFocusedFieldAndSaveReachableAboveTheKeyboard() {
+    fun profileEditorKeepsTheFocusedFieldAndSaveReachableAboveTheKeyboard() =
         withTestFontScale(2f, recreate = { compose.activityRule.scenario.recreate() }) {
             compose.setContent { OkouTheme { NativeAccountProfile {} } }
-            compose
-                .onNodeWithText(compose.activity.getString(ClerkR.string.edit_profile))
+            text(compose.activity.getString(ClerkR.string.edit_profile))
                 .performScrollTo()
                 .performClick()
             val field = compose.onAllNodes(hasSetTextAction()).assertCountEquals(2).onLast()
@@ -166,7 +158,7 @@ class NativeAccountProfileTest {
             val imeHeight = with(compose.density) { 320.dp.roundToPx() }
             compose.runOnIdle { dispatchImeInsets(compose.activity.window.decorView, imeHeight) }
 
-            val save = compose.onNodeWithText(compose.activity.getString(ClerkR.string.save))
+            val save = text(compose.activity.getString(ClerkR.string.save))
             save.assertIsEnabled().assertHasClickAction()
             val keyboardTop = window.bottom - imeHeight
             for (control in listOf(field, save)) {
@@ -183,7 +175,6 @@ class NativeAccountProfileTest {
             }
             field.assertIsFocused()
         }
-    }
 
     @Test
     @Config(qualifiers = "en-rUS-w640dp-h360dp-land")
@@ -192,11 +183,11 @@ class NativeAccountProfileTest {
         compose.setContent { OkouTheme { NativeAccountProfile { dismissals++ } } }
         row("signOut").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         row("manageAccount").performScrollTo().performClick()
-        compose.onNode(hasScrollToIndexAction()).assertIsDisplayed()
+        node(hasScrollToIndexAction()).assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertEquals(0, dismissals)
         row("security").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("clerk.dismissButton").performScrollTo().performClick()
+        tag("clerk.dismissButton").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, dismissals) }
     }
 }
