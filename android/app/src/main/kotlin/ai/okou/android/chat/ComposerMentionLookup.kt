@@ -150,7 +150,7 @@ internal fun currentComposerMentionSource(
             key(it, artifactVersion) { inputs.artifactResults(it, query) }
         }
         val page = results?.value?.getOrNull()
-        val items = page?.takeIf { it.projectId == project?.id }?.items.orEmpty()
+        val items = page?.takeIf { it.projectId == project.id }?.items.orEmpty()
         val resumed = rememberDestinationResumed()
         val source =
             remember(local, devices?.value, results?.value, project) {
@@ -168,7 +168,7 @@ internal fun currentComposerMentionSource(
                     unavailable =
                         devices?.value?.isFailure == true ||
                             results?.value?.isFailure == true ||
-                            page != null && page.projectId != project?.id,
+                            page != null && page.projectId != project.id,
                 )
             }
         MentionChoices(source) { item ->
