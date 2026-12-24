@@ -7,6 +7,7 @@ import { chatThreadByIdContract } from "@okouai/api-contracts/client/chat-thread
 import { accept } from "../../lib/accept.ts";
 import { apiClient$ } from "../api-client.ts";
 import { currentChatThreadId$ } from "../chat-thread-list.ts";
+import { pendingChatThreadActions$ } from "../chat-page/chat-thread-submission.ts";
 import {
   canonicalProjectChatThreads$,
   eventDrivenChatThreads$,
@@ -65,6 +66,16 @@ export const projectDeletionThreads$ = computed((get) => {
 
 export const projectDeletionConfirmation$ = computed((get) => {
   return get(get(deletionSession$).confirmation$);
+});
+export const projectThreadDeletionBlocked$ = computed((get) => {
+  const confirmed = get(projectDeletionConfirmation$);
+  if (!confirmed) {
+    return false;
+  }
+  const pending = get(pendingChatThreadActions$);
+  return confirmed.some((thread) => {
+    return pending.has(thread.id);
+  });
 });
 export const projectDeletionChanged$ = computed((get) => {
   return get(get(deletionSession$).changed$);
@@ -189,6 +200,10 @@ export const deleteProjectAndThreads$ = command(
     ) {
       set(session.confirmation$, current);
       set(session.changed$, true);
+      return;
+    }
+    // Check the whole confirmed batch before deleting even its first member.
+    if (get(projectThreadDeletionBlocked$)) {
       return;
     }
     const client = get(apiClient$)(chatThreadByIdContract);

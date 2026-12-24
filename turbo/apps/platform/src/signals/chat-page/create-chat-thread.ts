@@ -186,7 +186,7 @@ import {
 import { createForwardChatComposerSignals } from "../okou-page/workspace-composer-signals.ts";
 import { markChatThreadRead$ } from "./chat-thread-mark-read.ts";
 import { createChatThreadPinSignals } from "./chat-thread-pin.ts";
-import { chatThreadActionsPending } from "./chat-thread-submission.ts";
+import { pendingChatThreadActions$ } from "./chat-thread-submission.ts";
 import {
   createDraftSync,
   createRemoteChatThreadDraft,
@@ -384,10 +384,13 @@ function createModelSelection(
 
   const setModelSelection$ = command(
     async (
-      { set },
+      { get, set },
       value: ModelProviderSelection | null,
       signal: AbortSignal,
     ) => {
+      if (get(pendingChatThreadActions$).has(threadId)) {
+        return;
+      }
       await set(
         patchChatThreadModelSelection$,
         { threadId, modelSelection: value },
@@ -3139,7 +3142,7 @@ export function createChatPanelSignals(
   return {
     threadId,
     threadMeta$,
-    actionsPending$: chatThreadActionsPending(threadId),
+    actionsPending$: composer.threadActionsPending$,
     ...threadMetadata,
     ...publicChatThreadScrollSignals(messages.scroll),
     composerLayoutOnRef$: createChatComposerLayoutOnRef(
