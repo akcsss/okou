@@ -448,16 +448,20 @@ extension ComputerInventoryTests {
       rootView: VerificationPane(inventory: inventory, frames: frames, patched: patched))
     content.sizingOptions = []
     let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 820, height: 470),
+      contentRect: NSRect(x: 0, y: 0, width: 840, height: 580),
       styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    window.contentMinSize = NSSize(width: 840, height: 580)
     window.contentView = content
     window.orderFront(nil)
     defer { window.close() }
     var results: [Snapshot] = []
-    for size in [NSSize(width: 820, height: 470), NSSize(width: 1160, height: 680)] {
+    for size in [NSSize(width: 840, height: 580), NSSize(width: 1160, height: 620)] {
       window.setContentSize(size)
+      window.displayIfNeeded()
       content.layoutSubtreeIfNeeded()
+      defer { print("Window requested=\(size) rendered=\(content.bounds.size)") }
+      try await waitFor { content.bounds.size == size }
       defer { print("Native scroll views: \(descendants(content).compactMap { $0 as? NSScrollView }.map { String(describing: $0.frame) })") }
       try await waitFor {
         self.descendants(content).contains {
@@ -531,7 +535,7 @@ extension ComputerInventoryTests {
       for i in original.indices {
         let a = original[i]
         let b = updated[i]
-        let size = i == 0 ? "820 × 470" : "1160 × 680"
+        let size = i == 0 ? "840 × 580" : "1160 × 620"
         let pairs = [(a.scroll.width,b.scroll.width), (a.scroller.maxX,b.scroller.maxX),
           (a.search.minX,b.search.minX), (a.group.minX,b.group.minX), (a.row.minX,b.row.minX),
           (a.row.width,b.row.width)]
