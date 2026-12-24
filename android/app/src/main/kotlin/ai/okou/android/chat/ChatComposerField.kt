@@ -663,7 +663,14 @@ internal fun ChatComposerField(
         else null
     val workflowToken =
         if (canSuggest && workflowCatalog != null && mentionToken == null)
-            activeInput.state.activeWorkflowToken(activeEffectiveMentions)
+            key(activeController) {
+                val composing = activeInput.composition != null
+                retainSearchResultsWhileComposing(
+                    if (composing) null
+                    else activeInput.state.activeWorkflowToken(activeEffectiveMentions),
+                    composing,
+                )
+            }
         else null
     var dismissedSuggestionInput by
         remember(activeController) { mutableStateOf<ComposerDraftPosition?>(null) }
@@ -680,30 +687,29 @@ internal fun ChatComposerField(
     val workflowQuery = workflowToken?.query.orEmpty()
     val currentDraftPosition = activeInput.draftPosition()
     val suggestionDismissed = currentDraftPosition == dismissedSuggestionInput
-    val workflowPresentation =
-        if (workflowToken == null || suggestionDismissed) null
-        else
-            remember(workflowCatalog, activeController, workflowToken) {
-                WorkflowSuggestionPresentation()
-            }
-    val displayedWorkflowState = workflowPresentation?.display(workflowState) ?: workflowState
     val workflowStart = workflowToken?.takeUnless { suggestionDismissed }?.range?.start
     val skills = workflowStart?.let { rememberComposerSkills(model, activeController, entry, it) }
-    val latestSkills by rememberUpdatedState(skills)
-    val workflowCandidates =
-        remember(displayedWorkflowState.snapshot, workflowQuery, workflowToken != null, skills) {
-            if (workflowToken == null) WorkflowCandidates()
-            else displayedWorkflowState.snapshot.slashCandidates(workflowQuery, skills)
-        }
-    val workflowHeight =
-        workflowPanelHeight(workflowAnchor, appBarHeight, workflowCandidates.recent.isNotEmpty())
     val suggestionsAvailable =
         !suggestionDismissed && visit == null && conversationSnackbar?.currentSnackbarData == null
+    val workflowPresentation =
+        if (workflowToken == null || !suggestionsAvailable) null
+        else
+            remember(workflowCatalog, activeController, workflowToken, skills?.project) {
+                WorkflowSuggestionPresentation(workflowQuery)
+            }
+    val pendingInput = activeInput.composition != null
+    val displayed =
+        remember(workflowPresentation, workflowState, skills, pendingInput) {
+            workflowPresentation?.display(workflowState, skills?.state, pendingInput)
+        }
+    val workflowCandidates = displayed?.candidates ?: WorkflowCandidates()
+    val workflowHeight =
+        workflowPanelHeight(workflowAnchor, appBarHeight, workflowCandidates.recent.isNotEmpty())
     val mentionHeight =
         if (mentionToken != null) mentionPanelHeight(workflowAnchor, appBarHeight) else null
     val workflowOpen = suggestionsAvailable && workflowToken != null && workflowHeight != null
-    if (workflowPresentation != null)
-        SideEffect { workflowPresentation.commit(displayedWorkflowState, visible = workflowOpen) }
+    if (workflowPresentation != null && displayed != null)
+        SideEffect { workflowPresentation.commit(displayed, visible = workflowOpen && resumed) }
     val inputMode = LocalInputModeManager.current
     val workflowPosition = rememberLazyListState()
     // A late catalog can insert rows ahead of the choice. Keep only an unchanged match.
@@ -813,12 +819,11 @@ internal fun ChatComposerField(
             is SkillMatch ->
                 editFromPicker { current ->
                     val skill = match.target
+                    val project = skills?.project ?: return@editFromPicker null
                     if (
                         current.workflowToken() != token ||
-                            skill.workspaceId != model.currentSkillWorkspace(target) ||
-                            (latestSkills as? ComposerSkills.Loaded)
-                                ?.skills
-                                ?.contains(match.skill) != true
+                            project != model.currentSkillWorkspace(target) ||
+                            model.skillCatalog?.contains(project, skill) != true
                     )
                         return@editFromPicker null
                     current.content.insertSkill(token, skill)
@@ -1906,10 +1911,10 @@ internal fun ChatComposerField(
                     }
                     val activeSuggestion =
                         when {
-                            workflowOpen ->
+                            workflowOpen && displayed != null ->
                                 ActiveComposerSuggestion.Workflow(
                                     heightLimit = workflowHeight,
-                                    state = displayedWorkflowState,
+                                    state = displayed.directory,
                                     candidates = workflowCandidates,
                                     position = workflowPosition,
                                     highlighted =
@@ -1987,7 +1992,7 @@ internal fun ChatComposerField(
                 ComposerSuggestionSheet(
                     title =
                         stringResource(
-                            if (skills == null) R.string.composer_workflow_title
+                            if (skills?.state == null) R.string.composer_workflow_title
                             else R.string.composer_slash_title,
                         ),
                     query = workflowVisit.token.query,
