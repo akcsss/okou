@@ -409,7 +409,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert result.returncode == expected_rc, (workflow_name, access, secret, result.returncode, result.stderr)
         assert (runner / 'gmd-avd-url').exists() == expects_url, (workflow_name, access, secret)
         assert (runner / 'request').exists() == expects_url, (workflow_name, access, secret)
-validation_jobs = ('build', 'lint', 'build-test', 'instrumentation', 'release-smoke', 'play-bundle')
+validation_jobs = ('module-tests', 'lint', 'build-test', 'instrumentation', 'release-smoke', 'play-bundle')
 for consumer in [android[name] for name in validation_jobs] + [android['instrumentation-avd'], capture_job, job, manual_job]:
     steps = consumer['steps']
     setup, = (s for s in steps if s.get('uses', '').startswith('gradle/actions/setup-gradle@'))
@@ -539,7 +539,7 @@ for config in (android_workflow, capture_workflow, workflow, manual_workflow):
         assert all(step.get('run') != ci_version['run'] for step in spec.get('steps', [])), job_name
 
 expected_gradle_steps = {
-    'build': (
+    'module-tests': (
         'Verify dependency discovery with shallow history',
         'Run Spotless and module tests',
     ),
@@ -1026,7 +1026,7 @@ assert selection['permissions']['pull-requests'] == 'read'
 assert selection['outputs']['skip'] == '${{ steps.' + release_step['id'] + '.outputs.skip }}'
 assert selection['outputs']['play-needed'] == '${{ steps.changes.outputs.play-needed }}'
 assert selection['outputs']['shallow-discovery'] == '${{ steps.changes.outputs.shallow-discovery }}'
-build_steps = android['build']['steps']
+build_steps = android['module-tests']['steps']
 shallow = next(step for step in build_steps if step.get('name') == 'Verify dependency discovery with shallow history')
 history = next(step for step in build_steps if step.get('name') == 'Fetch complete history for versioned builds')
 assert shallow['if'] == "needs.detect.outputs.shallow-discovery == 'true'"
@@ -2227,10 +2227,10 @@ fi
 
     for p in invoked_dir.iterdir():
         p.unlink()
-    build_res = subprocess.run(['bash', 'scripts/check.sh', '--ci-build', '--no-daemon'],
-                               cwd=work, env=parallel_env, text=True, capture_output=True)
-    assert build_res.returncode == 0, build_res.stderr
-    assert list(invoked_dir.iterdir()) == [], 'ci-build must not repeat the Python checks'
+    module_tests_res = subprocess.run(['bash', 'scripts/check.sh', '--ci-module-tests', '--no-daemon'],
+                                      cwd=work, env=parallel_env, text=True, capture_output=True)
+    assert module_tests_res.returncode == 0, module_tests_res.stderr
+    assert list(invoked_dir.iterdir()) == [], 'ci-module-tests must not repeat the Python checks'
     assert list(check_tmp.iterdir()) == [], list(check_tmp.iterdir())
 
 with tempfile.TemporaryDirectory() as temp:
@@ -2282,9 +2282,9 @@ print(os.environ['QUEUED_BRANCH'])
     assert failed.returncode != 0, failed.stderr
 
     gate_env = dict(IS_RELEASE='false', DETECT='success',
-                    NEEDED='true', BUILD='success', LINT='success', JVM='success', NODE='success',
+                    NEEDED='true', MODULE_TESTS='success', LINT='success', JVM='success', NODE='success',
                     INSTRUMENTATION='success', RELEASE_SMOKE='success', PLAY_NEEDED='false', PLAY_BUNDLE='skipped')
-    skipped = dict(BUILD='skipped', LINT='skipped', JVM='skipped', NODE='skipped',
+    skipped = dict(MODULE_TESTS='skipped', LINT='skipped', JVM='skipped', NODE='skipped',
                    INSTRUMENTATION='skipped', RELEASE_SMOKE='skipped')
     for values, passed in [
         ({}, True),
@@ -2294,7 +2294,7 @@ print(os.environ['QUEUED_BRANCH'])
         ({'IS_RELEASE': ''}, False),
         ({'IS_RELEASE': 'unknown'}, False),
         ({'DETECT': 'failure'}, False),
-        ({'BUILD': 'failure'}, False),
+        ({'MODULE_TESTS': 'failure'}, False),
         ({'LINT': 'failure'}, False),
         ({'JVM': 'failure'}, False),
         ({'NODE': 'failure'}, False),

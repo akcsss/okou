@@ -190,7 +190,7 @@ jobs:
         if: always() && steps.r2-gradle-cache.outputs.started == 'true'
         run: python3 -I android/scripts/r2-ci-cache.py stop-gradle-proxy
 
-  build:
+  module-tests:
     needs: detect
     if: needs.detect.outputs.needed == 'true'
     runs-on: ubuntu-latest
@@ -210,7 +210,7 @@ jobs:
       - *android-sdk
       - name: Run Spotless and module tests
         working-directory: android
-        run: bash scripts/check.sh --ci-build --no-daemon --stacktrace
+        run: bash scripts/check.sh --ci-module-tests --no-daemon --stacktrace
       - name: Check core and feature JVM test class size
         run: >-
           python3 android/scripts/check-jvm-test-counts.py
@@ -698,7 +698,7 @@ jobs:
 
   ci-gate-android:
     needs:
-      [detect, build, lint, build-test, node, instrumentation, release-smoke, play-bundle]
+      [detect, module-tests, lint, build-test, node, instrumentation, release-smoke, play-bundle]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -708,7 +708,7 @@ jobs:
           DETECT: ${{ needs.detect.result }}
           IS_RELEASE: ${{ needs.detect.outputs.skip }}
           NEEDED: ${{ needs.detect.outputs.needed }}
-          BUILD: ${{ needs.build.result }}
+          MODULE_TESTS: ${{ needs.module-tests.result }}
           LINT: ${{ needs.lint.result }}
           JVM: ${{ needs.build-test.result }}
           NODE: ${{ needs.node.result }}
@@ -736,7 +736,7 @@ jobs:
               exit 1
               ;;
           esac
-          case "$NEEDED:$BUILD:$LINT:$JVM:$NODE:$INSTRUMENTATION:$RELEASE_SMOKE" in
+          case "$NEEDED:$MODULE_TESTS:$LINT:$JVM:$NODE:$INSTRUMENTATION:$RELEASE_SMOKE" in
             true:success:success:success:success:success:success)
               echo 'All Android jobs succeeded.'
               ;;
@@ -744,7 +744,7 @@ jobs:
               echo 'Android checks were not needed for these changes.'
               ;;
             *)
-              echo "::error::Unexpected Android CI results: needed=$NEEDED, build=$BUILD, lint=$LINT, build-test=$JVM, node=$NODE, instrumentation=$INSTRUMENTATION, release-smoke=$RELEASE_SMOKE"
+              echo "::error::Unexpected Android CI results: needed=$NEEDED, module-tests=$MODULE_TESTS, lint=$LINT, build-test=$JVM, node=$NODE, instrumentation=$INSTRUMENTATION, release-smoke=$RELEASE_SMOKE"
               exit 1
               ;;
           esac
