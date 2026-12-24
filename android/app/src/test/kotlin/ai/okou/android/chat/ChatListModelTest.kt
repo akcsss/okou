@@ -541,7 +541,7 @@ internal abstract class ChatListModelTestFixture : AppFilesFixture() {
 
         init {
             listRead = { page(chatEventWire(), projectMemberEvent(23, id = AltEventId)) }
-            statusRead = { unreadIndicators(CHAT_IN_PROJECT, CHAT_DATE) }
+            statusRead = { unreadIndicators(CHAT_IN_PROJECT) }
         }
 
         fun succeedRead(at: String = CHAT_DATE) {
@@ -1884,7 +1884,7 @@ internal class ChatListModelTest : ChatListModelTestFixture() {
             assertEquals(CHAT_PROJECT, awaitingProject.projectId)
             assertEquals(CHAT_IN_PROJECT, awaitingProject.threads.single().id)
             assertEquals(CHAT_PERSONAL, outside.threads.single().id)
-            complete(projectResponse, singleProjectSnapshot("Research"))
+            complete(projectResponse, singleProjectSnapshot())
             val ready = model.state
             assertEquals(project, chatListGroups(ready).first().project)
             assertEquals(ChatListSource.Cache, ready.source)
@@ -2457,7 +2457,7 @@ internal class ChatListUnreadModelTest : ChatListModelTestFixture() {
             setup = {
                 statusRead = {
                     readbackGate?.await()
-                    if (serverUnread) unreadIndicators(CHAT_PERSONAL) else EmptyIndicators
+                    if (serverUnread) unreadIndicators() else EmptyIndicators
                 }
                 detailRead = { ThreadDetail(if (serverUnread) null else CHAT_DATE) }
                 readWrite = { _, _ -> throw nextFailure }
@@ -3709,7 +3709,7 @@ internal class ChatListProjectMetadataModelTest : ChatListModelTestFixture() {
 
     private fun researchProjectService() =
         Service().apply {
-            projectSnapshotRead = { singleProjectSnapshot("Research") }
+            projectSnapshotRead = { singleProjectSnapshot() }
             projectEventsRead = { EmptyProjectEvents }
         }
 
