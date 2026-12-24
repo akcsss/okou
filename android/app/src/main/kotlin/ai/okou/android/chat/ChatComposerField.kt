@@ -706,14 +706,10 @@ internal fun ChatComposerField(
         SideEffect { workflowPresentation.commit(displayedWorkflowState, visible = workflowOpen) }
     val inputMode = LocalInputModeManager.current
     val workflowPosition = rememberLazyListState()
-    var highlightedWorkflow by
-        remember(
-            workflowOpen,
-            workflowPresentation,
-            workflowState.accessGeneration,
-            displayedWorkflowState.snapshot,
-        ) {
-            mutableStateOf<String?>(null)
+    // A late catalog can insert rows ahead of the choice. Keep only an unchanged match.
+    var highlightedSlash by
+        remember(workflowOpen, workflowPresentation, workflowState.accessGeneration) {
+            mutableStateOf<SlashMatch?>(null)
         }
     LaunchedEffect(workflowOpen, workflowPresentation, workflowState.accessGeneration) {
         if (workflowOpen) workflowPosition.requestScrollToItem(0)
@@ -873,7 +869,7 @@ internal fun ChatComposerField(
     }
     if (suggestionOpen && inputMode.inputMode == InputMode.Touch) {
         LaunchedEffect(Unit) {
-            highlightedWorkflow = null
+            highlightedSlash = null
             highlightedMention = null
         }
     }
@@ -1529,7 +1525,7 @@ internal fun ChatComposerField(
                         return true
                     }
                     val rows = workflowCandidates.rows
-                    val index = rows.indexOfFirst { it.id == highlightedWorkflow }
+                    val index = rows.indexOfFirst { it == highlightedSlash }
                     when (event.key) {
                         Key.Enter,
                         Key.NumPadEnter -> {
@@ -1540,7 +1536,7 @@ internal fun ChatComposerField(
                         Key.DirectionUp -> {
                             if (rows.isEmpty()) return false
                             val next = nextCandidate(index, rows.size, event.key)
-                            highlightedWorkflow = rows[next].id
+                            highlightedSlash = rows[next]
                             val headings =
                                 if (workflowCandidates.recent.isEmpty()) 0
                                 else if (next < workflowCandidates.recent.size) 1 else 2
@@ -1916,7 +1912,10 @@ internal fun ChatComposerField(
                                     state = displayedWorkflowState,
                                     candidates = workflowCandidates,
                                     position = workflowPosition,
-                                    highlighted = highlightedWorkflow,
+                                    highlighted =
+                                        highlightedSlash
+                                            ?.takeIf { it in workflowCandidates.rows }
+                                            ?.id,
                                     token = workflowToken,
                                 )
                             mentionOpen && mentionSource != null && mentionPosition != null ->
