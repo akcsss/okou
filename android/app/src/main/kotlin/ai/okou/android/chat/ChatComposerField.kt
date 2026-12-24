@@ -661,13 +661,16 @@ internal fun ChatComposerField(
         if (canSuggest && model.mentionSource != null)
             activeInput.state.activeMentionToken(activeEffectiveMentions)
         else null
+    val canSuggestWorkflow = canSuggest && workflowCatalog != null && mentionToken == null
+    val liveWorkflowToken =
+        if (canSuggestWorkflow) activeInput.state.activeWorkflowToken(activeEffectiveMentions)
+        else null
     val workflowToken =
-        if (canSuggest && workflowCatalog != null && mentionToken == null)
+        if (canSuggestWorkflow)
             key(activeController) {
                 val composing = activeInput.composition != null
                 retainSearchResultsWhileComposing(
-                    if (composing) null
-                    else activeInput.state.activeWorkflowToken(activeEffectiveMentions),
+                    liveWorkflowToken.takeUnless { composing },
                     composing,
                 )
             }
@@ -697,7 +700,8 @@ internal fun ChatComposerField(
             remember(workflowCatalog, activeController, workflowToken, skills?.project) {
                 WorkflowSuggestionPresentation(workflowQuery)
             }
-    val pendingInput = activeInput.composition != null
+    // A keyboard can mark an already committed word to show suggestions without editing it.
+    val pendingInput = liveWorkflowToken != workflowToken
     val displayed =
         remember(workflowPresentation, workflowState, skills, pendingInput) {
             workflowPresentation?.display(workflowState, skills?.state, pendingInput)
