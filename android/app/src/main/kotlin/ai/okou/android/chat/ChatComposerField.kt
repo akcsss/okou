@@ -716,12 +716,14 @@ internal fun ChatComposerField(
         SideEffect { workflowPresentation.commit(displayed, visible = workflowOpen && resumed) }
     val inputMode = LocalInputModeManager.current
     val workflowPosition = rememberLazyListState()
-    // Keep the selection across refreshes only while the same choice remains visible.
+    // A source can lose access while the highlighted choice from the other source stays valid.
     var highlightedSlash by
-        remember(workflowOpen, workflowPresentation, workflowState.accessGeneration) {
+        remember(workflowOpen, workflowPresentation) {
             mutableStateOf<SlashMatch?>(null)
         }
-    LaunchedEffect(workflowOpen, workflowPresentation, workflowState.accessGeneration) {
+    val highlightedId = highlightedSlash?.takeIf { it in workflowCandidates.rows }?.id
+    if (highlightedId == null && highlightedSlash != null) SideEffect { highlightedSlash = null }
+    LaunchedEffect(workflowOpen, workflowPresentation) {
         if (workflowOpen) workflowPosition.requestScrollToItem(0)
     }
     val mentionOpen = suggestionsAvailable && mentionToken != null && mentionHeight != null
@@ -1921,10 +1923,7 @@ internal fun ChatComposerField(
                                     state = displayed.directory,
                                     candidates = workflowCandidates,
                                     position = workflowPosition,
-                                    highlighted =
-                                        highlightedSlash
-                                            ?.takeIf { it in workflowCandidates.rows }
-                                            ?.id,
+                                    highlighted = highlightedId,
                                     token = workflowToken,
                                 )
                             mentionOpen && mentionSource != null && mentionPosition != null ->
