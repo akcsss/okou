@@ -354,10 +354,7 @@ internal class ComposerWorkflowPresentationTest : ActivityFileFixture() {
             assertEquals(TextRange(0), selection())
             input.performTextInput("Use ")
             input.assertTextContains("Skill", substring = true)
-            assertEquals(
-                "Use $text",
-                input.fetchSemanticsNode().config[SemanticsProperties.InputText].text,
-            )
+            input.assertRawDraft("Use $text")
             assertEquals(
                 listOf(ComposerInlineMention(4, 4 + text.length, skill)),
                 model.uiState.value.mentions(target),
@@ -430,10 +427,7 @@ internal class ComposerWorkflowPresentationTest : ActivityFileFixture() {
             )
             input.performTextInput("Use ")
             input.assertTextContains("Skill", substring = true)
-            assertEquals(
-                "Use $label",
-                input.fetchSemanticsNode().config[SemanticsProperties.InputText].text,
-            )
+            input.assertRawDraft("Use $label")
             assertEquals(listOf(binding.shiftedBy(4)), draft()?.blockContent(noteId)?.mentions)
             assertEquals(listOf(binding), draft()?.blockContent(gapId)?.mentions)
         }
