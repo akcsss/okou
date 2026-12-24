@@ -712,7 +712,7 @@ internal fun ChatComposerField(
         SideEffect { workflowPresentation.commit(displayed, visible = workflowOpen && resumed) }
     val inputMode = LocalInputModeManager.current
     val workflowPosition = rememberLazyListState()
-    // A late catalog can insert rows ahead of the choice. Keep only an unchanged match.
+    // Keep the selection across refreshes only while the same choice remains visible.
     var highlightedSlash by
         remember(workflowOpen, workflowPresentation, workflowState.accessGeneration) {
             mutableStateOf<SlashMatch?>(null)
@@ -2183,13 +2183,14 @@ private val OpenSurfaceMinimumVisibleHeight = 360.dp
 /** The editor grows to six lines, then scrolls (iOS `ChatComposerTextInput`). */
 private const val ComposerMaximumLines = 6
 
-/** iOS: the empty query invites a search, and a query names the list it searches. */
+/** Use the existing header for a refresh error so the bottom-anchored popup cannot grow. */
 @Composable
 private fun suggestionPanelTitle(suggestion: ActiveComposerSuggestion): String =
     stringResource(
         when (suggestion) {
             is ActiveComposerSuggestion.Workflow ->
-                if (suggestion.candidates.skills != null) {
+                if (suggestion.candidates.skillRefreshFailed) R.string.composer_skills_failed
+                else if (suggestion.candidates.skills != null) {
                     if (suggestion.token.query.isEmpty()) R.string.composer_slash_search
                     else R.string.composer_slash_title
                 } else if (suggestion.token.query.isEmpty()) R.string.composer_workflow_search
