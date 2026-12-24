@@ -44,8 +44,8 @@ parallel animations with the same duration still drift apart.
   and heights immediately while preserving scroll anchors, focus, gesture
   tracking, and static status indicators. Indeterminate circular progress
   renders as a static three-quarter `Primary` arc; the working spinner holds
-  still as a `70%` arc from the top; skeletons stop travelling and breathe
-  between `100%` and `70%` opacity over `2s`; elapsed-time loading thresholds
+  still as a `70%` arc from the top; skeletons hold still as static blocks with
+  no travelling shimmer or opacity pulse; elapsed-time loading thresholds
   (`250ms`) still run normally.
 
 ## Page transitions and predictive Back

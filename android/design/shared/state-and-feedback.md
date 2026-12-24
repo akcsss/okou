@@ -154,8 +154,8 @@ settle. Adjacent pager placeholders stay static and silent.
 - **Shimmer:** Every skeleton block on screen shimmers as one: a
   soft band of the page's `Background`, slanted `12°`, crosses all blocks
   together every `1.6s`, drawn in window coordinates so separate blocks share
-  one band. With reduced motion nothing travels: the blocks breathe between
-  `100%` and `70%` opacity over `2s`.
+  one band. With reduced motion nothing animates: blocks stay static with no
+  shimmer band or opacity pulse.
 - **Progress bar:** Full-width indeterminate Material 3
   `LinearProgressIndicator` (`4dp` height, `2dp` corners, `Primary` (ink) active /
   `SecondaryContainer` track, `>= 3:1` contrast) overlaid at the top content edge
