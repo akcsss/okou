@@ -35,6 +35,7 @@ import { rootVersion$ } from "../root-signal.ts";
 import { accept } from "../../lib/accept.ts";
 import { detachedNavigateTo$, pathParams$ } from "../route.ts";
 import { ROUTES } from "../route-paths.ts";
+import { pendingChatThreadActions$ } from "../chat-page/chat-thread-submission.ts";
 import {
   eventDrivenChatThreads$,
   registerOptimisticChatThreadEvent$,
@@ -389,6 +390,9 @@ export const createProject$ = command(
   ) => {
     signal.throwIfAborted();
     const { fromThreadId } = dialog;
+    if (fromThreadId && get(pendingChatThreadActions$).has(fromThreadId)) {
+      return;
+    }
     const owner = get(projectState$);
     const eventId = operation();
     const createdAt = nowDate().toISOString();
@@ -630,6 +634,9 @@ export const moveProjectThread$ = command(
     signal: AbortSignal,
   ) => {
     signal.throwIfAborted();
+    if (get(pendingChatThreadActions$).has(threadId)) {
+      return;
+    }
     const eventId = operation();
     const thread = get(eventDrivenChatThreads$).find((item) => {
       return item.id === threadId;

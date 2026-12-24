@@ -173,6 +173,7 @@ function ChatThreadMarkUnreadMenuItem({
 }) {
   const { t } = useTranslation();
   const muted = useGet(signals.muted$);
+  const disabled = useGet(signals.actionsPending$);
   const markUnread = useSet(signals.markUnread$);
   const pageSignal = useGet(pageSignal$);
   // A muted chat never shows as unread, so the action would change nothing.
@@ -182,6 +183,7 @@ function ChatThreadMarkUnreadMenuItem({
 
   return (
     <DropdownMenuItem
+      disabled={disabled}
       onClick={() => {
         detach(markUnread(pageSignal), Reason.DomCallback);
       }}
@@ -201,6 +203,7 @@ function ChatThreadArchiveMenuItem({
 }) {
   const { t } = useTranslation();
   const archived = useGet(signals.archived$);
+  const disabled = useGet(signals.actionsPending$);
   const toggleArchived = useSet(signals.toggleArchived$);
   const pageSignal = useGet(pageSignal$);
   const label = archived
@@ -214,6 +217,7 @@ function ChatThreadArchiveMenuItem({
   return (
     <DropdownMenuItem
       aria-label={label}
+      disabled={disabled}
       aria-keyshortcuts={
         GLOBAL_KEYBOARD_SHORTCUTS.toggleArchive.ariaKeyShortcuts
       }
@@ -238,6 +242,7 @@ function ChatThreadMuteMenuItem({
   const { t } = useTranslation();
   const muted = useGet(signals.muted$);
   const toggleMuted = useSet(signals.toggleMuted$);
+  const disabled = useGet(signals.actionsPending$);
   const pageSignal = useGet(pageSignal$);
   const label = muted
     ? t(($) => {
@@ -249,6 +254,7 @@ function ChatThreadMuteMenuItem({
   return (
     <DropdownMenuItem
       aria-label={label}
+      disabled={disabled}
       onClick={() => {
         detach(toggleMuted(pageSignal), Reason.DomCallback);
       }}
@@ -279,6 +285,7 @@ function ChatThreadPinMenuItems({
 }) {
   const { t } = useTranslation();
   const isPinned = useGet(signals.pinned$);
+  const disabled = useGet(signals.actionsPending$);
   const togglePinned = useSet(signals.togglePinned$);
   const pageSignal = useGet(pageSignal$);
   const label = isPinned
@@ -292,6 +299,7 @@ function ChatThreadPinMenuItems({
     <>
       <DropdownMenuItem
         aria-label={label}
+        disabled={disabled}
         aria-keyshortcuts={
           GLOBAL_KEYBOARD_SHORTCUTS.toggleChatPin.ariaKeyShortcuts
         }
@@ -305,7 +313,7 @@ function ChatThreadPinMenuItems({
           shortcut={GLOBAL_KEYBOARD_SHORTCUTS.toggleChatPin.binding}
         />
       </DropdownMenuItem>
-      <ThreadPinMoveMenuItems signals={signals} />
+      {!disabled && <ThreadPinMoveMenuItems signals={signals} />}
     </>
   );
 }
@@ -317,6 +325,7 @@ function ChatThreadRenameMenuItem({
 }) {
   const { t } = useTranslation();
   const openRename = useSet(signals.openRename$);
+  const disabled = useGet(signals.actionsPending$);
   const pageSignal = useGet(pageSignal$);
   const label = t(($) => {
     return $.chat.actions.rename;
@@ -325,6 +334,7 @@ function ChatThreadRenameMenuItem({
   return (
     <DropdownMenuItem
       aria-label={label}
+      disabled={disabled}
       aria-keyshortcuts={GLOBAL_KEYBOARD_SHORTCUTS.rename.ariaKeyShortcuts}
       onClick={() => {
         detach(openRename(pageSignal), Reason.DomCallback);
@@ -460,7 +470,7 @@ function ChatThreadMenuItems({
 }: Pick<ChatThreadMenuProps, "signals">) {
   const { t } = useTranslation();
   const requestDelete = useSet(signals.requestDelete$);
-  const creationPending = useGet(signals.creationPending$);
+  const disabled = useGet(signals.actionsPending$);
   const move = useSet(openProjectMembership$);
   const fork = useSet(forkChatThread$);
   const pageSignal = useGet(pageSignal$);
@@ -472,6 +482,7 @@ function ChatThreadMenuItems({
       <ChatThreadMuteMenuItem signals={signals} />
       <ChatThreadArchiveMenuSection signals={signals} />
       <DropdownMenuItem
+        disabled={disabled}
         onClick={() => {
           detach(fork(signals.threadId, pageSignal), Reason.DomCallback);
         }}
@@ -483,6 +494,7 @@ function ChatThreadMenuItems({
       </DropdownMenuItem>
       <ChatThreadRenameMenuItem signals={signals} />
       <DropdownMenuItem
+        disabled={disabled}
         onClick={() => {
           move(signals.threadId);
         }}
@@ -493,7 +505,7 @@ function ChatThreadMenuItems({
         })}
       </DropdownMenuItem>
       <DropdownMenuItem
-        disabled={creationPending}
+        disabled={disabled}
         onClick={() => {
           requestDelete();
         }}
@@ -613,7 +625,8 @@ function ChatThreadItemLink({
   const draggingThread = useGet(draggingProjectThread$);
   const startDrag = useSet(startProjectThreadDrag$);
   const endDrag = useSet(endProjectThreadDrag$);
-  const draggable = !touch && !renaming;
+  const actionsPending = useGet(signals.actionsPending$);
+  const draggable = !touch && !renaming && !actionsPending;
   const titleReveal = useTitleReveal();
 
   return (

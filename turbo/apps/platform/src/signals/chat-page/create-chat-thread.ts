@@ -186,6 +186,7 @@ import {
 import { createForwardChatComposerSignals } from "../okou-page/workspace-composer-signals.ts";
 import { markChatThreadRead$ } from "./chat-thread-mark-read.ts";
 import { createChatThreadPinSignals } from "./chat-thread-pin.ts";
+import { chatThreadActionsPending } from "./chat-thread-submission.ts";
 import {
   createDraftSync,
   createRemoteChatThreadDraft,
@@ -3085,8 +3086,6 @@ export function createChatPanelSignals(
 ): ChatPanelSignals {
   const chatEvents = createChatEventSignals(threadId);
   const threadMeta$ = createThreadMeta(threadId);
-  const optimisticCreateUnsettled$ =
-    optimisticChatThreadCreateUnsettled(threadId);
   const threadMetadata = createThreadMetadata(threadMeta$);
   const sessionOutput = createSessionOutputStreamSignals(threadId, chatEvents);
   const activity = createThreadActivitySummarySignals(
@@ -3140,7 +3139,7 @@ export function createChatPanelSignals(
   return {
     threadId,
     threadMeta$,
-    optimisticCreateUnsettled$,
+    actionsPending$: chatThreadActionsPending(threadId),
     ...threadMetadata,
     ...publicChatThreadScrollSignals(messages.scroll),
     composerLayoutOnRef$: createChatComposerLayoutOnRef(
