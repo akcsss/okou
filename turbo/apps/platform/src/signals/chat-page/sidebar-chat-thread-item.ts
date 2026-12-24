@@ -2,7 +2,10 @@ import { sideChatId$ } from "./panel-location.ts";
 import { command, computed, state, type Command, type Computed } from "ccstate";
 import { pathParams$ } from "../route.ts";
 import { setPendingDeleteThreadId$ } from "../okou-page/sidebar-state.ts";
-import { threadMeta } from "./chat-thread-event-sourcing.ts";
+import {
+  optimisticChatThreadCreateUnsettled,
+  threadMeta,
+} from "./chat-thread-event-sourcing.ts";
 import { sidebarActiveThreadIds$ } from "./chat-thread-indicators.ts";
 import { pinChatThread$, unpinChatThread$ } from "./chat-event.ts";
 import { currentLeftThread$, unloadRightThread$ } from "./chat-thread-panes.ts";
@@ -33,6 +36,7 @@ export interface SidebarChatThreadItemSignals {
   readonly archived$: Computed<boolean>;
   readonly muted$: Computed<boolean>;
   readonly pinned$: Computed<boolean>;
+  readonly creationPending$: Computed<boolean>;
   readonly currentPage$: Computed<boolean>;
   readonly highlighted$: Computed<boolean>;
   readonly unread$: Computed<Promise<boolean>>;
@@ -193,6 +197,7 @@ function createSidebarChatThreadItemSignals(
     title$,
     archived$,
     muted$,
+    creationPending$: optimisticChatThreadCreateUnsettled(threadId),
     pinned$: computed((get): boolean => {
       const pinnedAt = get(meta$)?.pinnedAt;
       return pinnedAt !== null && pinnedAt !== undefined;
