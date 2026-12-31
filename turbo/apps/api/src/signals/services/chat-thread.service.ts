@@ -7,6 +7,10 @@ import {
 
 import { db$, writeDb$ } from "../external/db";
 import {
+  loadModelCatalog$,
+  visibleModelSettings,
+} from "./model-catalog.service";
+import {
   deleteChatThreadDraft$,
   persistChatThreadDraft$,
 } from "./chat-thread-draft-write.service";
@@ -520,7 +524,17 @@ export const createChatThread$ = command(
     if (!read) {
       throw new Error("Initial chat thread values are missing");
     }
-    const prepared = preparedOrdinaryThread(args, plan, read);
+    // The welcome thread reads its defaults in the initialization statement.
+    const prepared = preparedOrdinaryThread(args, plan, {
+      ...read,
+      modelSettings:
+        args.modelSettings === undefined
+          ? visibleModelSettings(
+              await set(loadModelCatalog$, signal),
+              read.modelSettings,
+            )
+          : read.modelSettings,
+    });
     const db = set(writeDb$);
     const ctes = chatThreadInitializationCtes({
       values: prepared.values,
