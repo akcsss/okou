@@ -1,3 +1,4 @@
+import type { PersonalSubscriptionProviderType } from "@okouai/api-contracts/contracts/model-providers";
 import type { FeatureSwitchContext } from "@okouai/core/feature-switch";
 import {
   modelProviderAccounts,
@@ -21,10 +22,7 @@ import { nowDate } from "../../lib/time";
 import { writeDb$ } from "../external/db";
 import { settleIncludingAbort } from "../utils";
 import { encryptStoredSecretValue } from "./crypto.utils";
-import {
-  personalSubscriptionAccountAccessCondition,
-  type StoredAccountType,
-} from "./model-provider-account.service";
+import { personalSubscriptionAccountAccessCondition } from "./model-provider-account.service";
 
 // Each HTTP request has its own store. A Google credential read or renewal can
 // finish alongside another account's quota. Start only one lazy Drizzle
@@ -48,7 +46,7 @@ export interface PersonalSubscriptionRefreshScope {
   readonly orgId: string;
   readonly userId: string;
   readonly accountId: string;
-  readonly type: StoredAccountType;
+  readonly type: PersonalSubscriptionProviderType;
   readonly runId?: string;
 }
 

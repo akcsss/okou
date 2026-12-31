@@ -24,7 +24,6 @@ import { isDeepStrictEqual } from "node:util";
 import {
   SubscriptionCredentialDecryptionError,
   readStoredSubscriptionCredentials$,
-  type StoredAccountType,
 } from "./model-provider-account.service";
 import {
   isFetchNetworkError,
@@ -41,7 +40,10 @@ import type {
 import type { ConnectorCredentialReconnectReason } from "@okouai/api-contracts/contracts/connector-schemas";
 import { MODEL_PROVIDER_TYPES } from "../../lib/model-provider-config";
 import { MODEL_PROVIDER_FIREWALL_CONFIGS } from "../../lib/model-provider-firewalls";
-import { modelProviderTypeSchema } from "@okouai/api-contracts/contracts/model-providers";
+import {
+  modelProviderTypeSchema,
+  type PersonalSubscriptionProviderType,
+} from "@okouai/api-contracts/contracts/model-providers";
 import type { SecretConnectorMetadata } from "@okouai/api-contracts/contracts/runners";
 import { refreshConnectorAuthProviderAccessTokenWithMethod } from "@okouai/connectors/auth-providers";
 import { isOAuthProviderHttpError } from "@okouai/connectors/auth-providers/oauth/error";
@@ -282,7 +284,7 @@ interface PreparedCustomFirewallAuth {
 
 interface PreparedRunSubscriptionFirewallAuth {
   readonly kind: "run-subscription";
-  readonly provider: StoredAccountType;
+  readonly provider: PersonalSubscriptionProviderType;
   readonly accountId: string;
   readonly featureSwitchContext: FeatureSwitchContext;
 }
@@ -295,7 +297,7 @@ function bufferedSubscriptionProvider(secrets: ReadonlySet<string>) {
 
 function runSubscriptionProvider(
   secrets: ReadonlySet<string>,
-): StoredAccountType | undefined {
+): PersonalSubscriptionProviderType | undefined {
   if (
     secrets.has(getChatgptSecretName()) ||
     secrets.has("CHATGPT_ACCOUNT_ID")
@@ -308,7 +310,7 @@ function runSubscriptionProvider(
   return bufferedSubscriptionProvider(secrets);
 }
 
-function runSubscriptionHeaders(provider: StoredAccountType) {
+function runSubscriptionHeaders(provider: PersonalSubscriptionProviderType) {
   if (provider === "codex-oauth-token") {
     return MODEL_PROVIDER_FIREWALL_CONFIGS[provider].apis[0].auth.headers;
   }
@@ -4441,7 +4443,7 @@ function rejectConflictingSubscriptionMappings(
   body: FirewallAuthBody,
   keys: ReadonlySet<string>,
   userId: string,
-  provider: StoredAccountType,
+  provider: PersonalSubscriptionProviderType,
   accountId: string,
 ): ResolveFirewallAuthErrorResult | null {
   for (const key of keys) {
