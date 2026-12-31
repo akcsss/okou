@@ -7,10 +7,6 @@ import {
 
 import { db$, writeDb$ } from "../external/db";
 import {
-  loadModelCatalog$,
-  visibleModelSettings,
-} from "./model-catalog.service";
-import {
   deleteChatThreadDraft$,
   persistChatThreadDraft$,
 } from "./chat-thread-draft-write.service";
@@ -49,8 +45,6 @@ import {
   notExists,
   or,
   sql,
-  is,
-  SQL,
 } from "drizzle-orm";
 import { alias, QueryBuilder } from "drizzle-orm/pg-core";
 
@@ -388,8 +382,8 @@ interface CreateChatThreadArgs {
   readonly title: string | undefined;
   readonly clientThreadId: string | undefined;
   readonly eventId: string | undefined;
-  readonly selectedModel: string | null;
-  readonly modelSettings?: ModelSettings;
+  readonly selectedModel: string;
+  readonly modelSettings: ModelSettings;
   readonly workspace?: ChatThreadWorkspace;
   readonly workspaceId?: string | null;
   readonly codexServiceTier: CodexServiceTier | null;
@@ -422,18 +416,11 @@ function ordinaryChatThreadInsertPlan(args: CreateChatThreadArgs) {
   });
 }
 
-function ordinaryInitializationRead(
-  plan: ReturnType<typeof ordinaryChatThreadInsertPlan>,
-) {
-  const settings = plan.values.modelSettings;
+function ordinaryInitializationRead() {
   return {
     id: sql`gen_random_uuid()`.mapWith(chatThreads.id),
     at: sql`NOW()::timestamp`.mapWith(chatThreads.createdAt),
     atText: sql`NOW()::timestamp::text`.mapWith(pgTextDecoder),
-    modelSettings: (is(settings, SQL)
-      ? settings
-      : sql`${sql.param(settings, chatThreads.modelSettings)}::jsonb`
-    ).mapWith(chatThreads.modelSettings),
   };
 }
 
@@ -444,7 +431,6 @@ function preparedOrdinaryThread(
     readonly id: string;
     readonly at: Date;
     readonly atText: string;
-    readonly modelSettings: ModelSettings;
   },
 ) {
   const thread = createdChatThreadFromRow({
@@ -452,18 +438,17 @@ function preparedOrdinaryThread(
     projectId: args.projectId,
     userId: args.userId,
     title: args.title ?? null,
-    selectedModel: plan.values.selectedModel,
-    modelSettings: read.modelSettings,
+    selectedModel: plan.selectedModel,
+    modelSettings: plan.modelSettings,
     codexServiceTier: args.codexServiceTier,
-    workspace: plan.values.workspace,
+    workspace: plan.workspace,
     createdAt: read.at,
   });
   return {
     thread,
     values: {
-      ...plan.values,
+      ...plan,
       id: thread.id,
-      modelSettings: read.modelSettings,
       lastReadAt: sql`${read.atText}::timestamp`,
       lastMessageAt: sql`${read.atText}::timestamp`,
       createdAt: sql`${read.atText}::timestamp`,
@@ -517,24 +502,13 @@ export const createChatThread$ = command(
     const readDb = get(db$);
     const plan = ordinaryChatThreadInsertPlan(args);
     const [read] = await readDb
-      .with(...plan.defaults)
-      .select(ordinaryInitializationRead(plan))
+      .select(ordinaryInitializationRead())
       .from(sql`(SELECT 1) AS initial_thread_values`);
     signal.throwIfAborted();
     if (!read) {
       throw new Error("Initial chat thread values are missing");
     }
-    // The welcome thread reads its defaults in the initialization statement.
-    const prepared = preparedOrdinaryThread(args, plan, {
-      ...read,
-      modelSettings:
-        args.modelSettings === undefined
-          ? visibleModelSettings(
-              await set(loadModelCatalog$, signal),
-              read.modelSettings,
-            )
-          : read.modelSettings,
-    });
+    const prepared = preparedOrdinaryThread(args, plan, read);
     const db = set(writeDb$);
     const ctes = chatThreadInitializationCtes({
       values: prepared.values,
